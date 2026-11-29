@@ -1303,6 +1303,10 @@ const NS_EXPENSE_ROWS = [
 ];
 const MESI_UP = ["GENNAIO", "FEBBRAIO", "MARZO", "APRILE", "MAGGIO", "GIUGNO", "LUGLIO", "AGOSTO", "SETTEMBRE", "OTTOBRE", "NOVEMBRE", "DICEMBRE"];
 function nsExpenseRow(desc) { const t = norm(desc); for (const [row, words] of NS_EXPENSE_ROWS) if (words.some(w => t.includes(w))) return row; return 20; }
+// voce scelta a mano sul Mac (controllo della nota spese): app_settings «ns_rows» = {tx: {id: riga}, words: {posto: riga}}
+const nsKey = d => norm(String(d || "").split(" · ")[0]).replace(/\d+/g, " ").trim().split(/\s+/).slice(0, 4).join(" ");
+function nsRows() { const r = DB.t.app_settings[DB.hh + "|ns_rows"]; try { const v = r && r.value ? JSON.parse(r.value) : {}; return { tx: v.tx || {}, words: v.words || {} }; } catch (e) { return { tx: {}, words: {} }; } }
+function nsRowOf(t, rr) { rr = rr || nsRows(); if (rr.tx[t.id] != null) return +rr.tx[t.id]; const k = nsKey(t.description); if (k && rr.words[k] != null) return +rr.words[k]; return nsExpenseRow(t.description); }
 function nsMonthWeeks(month) {   // lunedì delle settimane il cui giovedì cade nel mese
   let mon = mondayOf(month + "-01"); if (addDays(mon, 3).slice(0, 7) !== month) mon = addDays(mon, 7);
   const out = []; while (addDays(mon, 3).slice(0, 7) === month) { out.push(mon); mon = addDays(mon, 7); } return out;
@@ -1324,9 +1328,9 @@ function notaSpeseData(month) {
     totalKm += w.km; missing = missing.concat(w.days.filter(x => x.missing).map(x => x.day));
     const cells = { P3: String(iw.week), Q3: iw.year, E6: `data ${MESI_UP[m - 1]} ${y}`, I6: `nome:  ${name}`, C8: excelSerial(mon) };
     if (w.weekend && w.weekend.odometer != null) cells.P5 = String(w.weekend.odometer);   // testo: la casella ha il formato data
-    const exp = {};
+    const exp = {}, rr = nsRows();
     tx.filter(t => t.occurred_on >= mon && t.occurred_on <= sun).forEach(t => {
-      const k = NS_DAY_COLS[Math.round((new Date(t.occurred_on + "T12:00:00") - new Date(mon + "T12:00:00")) / 864e5)] + nsExpenseRow(t.description);
+      const k = NS_DAY_COLS[Math.round((new Date(t.occurred_on + "T12:00:00") - new Date(mon + "T12:00:00")) / 864e5)] + nsRowOf(t, rr);
       exp[k] = round2((exp[k] || 0) + Number(t.amount)); });
     Object.assign(cells, exp);
     const fw = fuel.filter(f => f.day >= mon && f.day <= sun);
