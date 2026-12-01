@@ -1108,11 +1108,11 @@ function kmRows() {
   for (const r of rs) {
     r.day_km = null;
     if (r.kind === "giorno" && kmAbsence(r)) {   // ferie: niente km di lavoro; la lettura del rientro azzera il conto
-      r.private_km = r.odometer != null && lastWork != null ? round1(r.odometer - lastWork) : null; if (r.odometer != null) last = r.odometer;
+      r.private_km = r.odometer != null && last != null ? round1(r.odometer - last) : null; if (r.odometer != null) last = r.odometer;
     } else if (r.kind === "giorno") {
       if (r.km != null) r.day_km = r.km; else if (r.odometer != null && last != null) r.day_km = round1(r.odometer - last);
       if (r.odometer != null) last = lastWork = r.odometer;
-    } else { r.private_km = r.odometer != null && lastWork != null ? round1(r.odometer - lastWork) : null; if (r.odometer != null) last = r.odometer; }
+    } else { r.private_km = r.odometer != null && last != null ? round1(r.odometer - last) : null; if (r.odometer != null) last = r.odometer; }   // dall'ultima lettura, come sul Mac
   }
   return rs;
 }
@@ -1307,9 +1307,18 @@ function nsExpenseRow(desc) { const t = norm(desc); for (const [row, words] of N
 const nsKey = d => norm(String(d || "").split(" · ")[0]).replace(/\d+/g, " ").trim().split(/\s+/).slice(0, 4).join(" ");
 function nsRows() { const r = DB.t.app_settings[DB.hh + "|ns_rows"]; try { const v = r && r.value ? JSON.parse(r.value) : {}; return { tx: v.tx || {}, words: v.words || {} }; } catch (e) { return { tx: {}, words: {} }; } }
 function nsRowOf(t, rr) { rr = rr || nsRows(); if (rr.tx[t.id] != null) return +rr.tx[t.id]; const k = nsKey(t.description); if (k && rr.words[k] != null) return +rr.words[k]; return nsExpenseRow(t.description); }
-function nsMonthWeeks(month) {   // lunedì delle settimane il cui giovedì cade nel mese
-  let mon = mondayOf(month + "-01"); if (addDays(mon, 3).slice(0, 7) !== month) mon = addDays(mon, 7);
-  const out = []; while (addDays(mon, 3).slice(0, 7) === month) { out.push(mon); mon = addDays(mon, 7); } return out;
+function nsMonthWeeks(month) {   // lunedì delle settimane con almeno un giorno lavorativo nel mese (come il Mac: api_km.month_weeks)
+  let mon = mondayOf(month + "-01"); const out = [];
+  while (mon.slice(0, 7) <= month) { if ([0, 1, 2, 3, 4].some(i => addDays(mon, i).slice(0, 7) === month)) out.push(mon); mon = addDays(mon, 7); }
+  return out;
+}
+// il giorno conta nella nota spese di quel mese? sabato e domenica seguono il venerdì della loro settimana
+function nsInMonth(iso, month) { const wd = (new Date(iso + "T12:00:00").getDay() + 6) % 7; return (wd >= 5 ? addDays(iso, 4 - wd) : iso).slice(0, 7) === month; }
+function kmWeekIn(mon, month) {   // la settimana con solo i giorni del mese
+  const w = kmWeek(mon);
+  w.days = w.days.map(x => nsInMonth(x.day, month) ? x : { day: x.day, entry: null, planned: false, missing: false, out: true });
+  if (!nsInMonth(addDays(mon, 6), month)) w.weekend = null;
+  w.km = round1(w.days.reduce((s, x) => s + ((x.entry || {}).day_km || 0), 0)); return w;
 }
 function isoWeek(monIso) { const thu = addDays(monIso, 3), y = +thu.slice(0, 4);
   const doy = (Date.UTC(y, +thu.slice(5, 7) - 1, +thu.slice(8, 10)) - Date.UTC(y, 0, 1)) / 864e5; return { week: Math.floor(doy / 7) + 1, year: y }; }
@@ -1324,16 +1333,16 @@ function notaSpeseData(month) {
   const [y, m] = month.split("-").map(Number), name = s.name || KM_DEFAULTS.name;
   let totalKm = 0, missing = [];
   const sheets = nsMonthWeeks(month).map(mon => {
-    const w = kmWeek(mon), iw = isoWeek(mon), sun = addDays(mon, 6);
+    const w = kmWeekIn(mon, month), iw = isoWeek(mon), sun = addDays(mon, 6);
     totalKm += w.km; missing = missing.concat(w.days.filter(x => x.missing).map(x => x.day));
     const cells = { P3: String(iw.week), Q3: iw.year, E6: `data ${MESI_UP[m - 1]} ${y}`, I6: `nome:  ${name}`, C8: excelSerial(mon) };
     if (w.weekend && w.weekend.odometer != null) cells.P5 = String(w.weekend.odometer);   // testo: la casella ha il formato data
     const exp = {}, rr = nsRows();
-    tx.filter(t => t.occurred_on >= mon && t.occurred_on <= sun).forEach(t => {
+    tx.filter(t => t.occurred_on >= mon && t.occurred_on <= sun && nsInMonth(t.occurred_on, month)).forEach(t => {
       const k = NS_DAY_COLS[Math.round((new Date(t.occurred_on + "T12:00:00") - new Date(mon + "T12:00:00")) / 864e5)] + nsRowOf(t, rr);
       exp[k] = round2((exp[k] || 0) + Number(t.amount)); });
     Object.assign(cells, exp);
-    const fw = fuel.filter(f => f.day >= mon && f.day <= sun);
+    const fw = fuel.filter(f => f.day >= mon && f.day <= sun && nsInMonth(f.day, month));
     fw.forEach(f => { const k = NS_DAY_COLS[Math.round((new Date(f.day + "T12:00:00") - new Date(mon + "T12:00:00")) / 864e5)] + NS_FUEL_ROW;
       cells[k] = round2((cells[k] || 0) + f.amount); });
     if (fw.length) cells["Q" + NS_FUEL_ROW] = round2(fw.reduce((a, f) => a + f.amount, 0));
@@ -1341,10 +1350,9 @@ function notaSpeseData(month) {
       if (ab) { cells["E" + r] = ab.toUpperCase(); cells["L" + r] = ab.toUpperCase(); return; }
       cells["B" + r] = e.da || ""; cells["E" + r] = e.a || ""; if (e.day_km != null) cells["H" + r] = e.day_km;
       cells["J" + r] = e.car || ""; cells["L" + r] = e.clients || ""; });
-    // casella gialla «Kilometri totali» (I23): tutta la settimana, compreso il weekend e i km fatti in ferie (come sul Mac);
-    // «Kilometri sett TOT» (I37 = I23 nel modello) riporta lo stesso numero
     const offKm = w.days.reduce((a, x) => a + (x.entry && kmAbsence(x.entry) ? x.entry.private_km || 0 : 0), 0);
-    cells.I23 = round1(w.km + (w.weekend && w.weekend.private_km ? w.weekend.private_km : 0) + offKm);
+    cells.I37 = round1(w.km);   // «Kilometri sett TOT»: solo i giorni in cui si lavora (ferie e festivi vanno nei km totali)
+    cells.I23 = round1(w.km + offKm + (w.weekend && w.weekend.private_km ? w.weekend.private_km : 0));   // «Kilometri totali»: più il weekend
     return [String(iw.week), cells];
   });
   const safe = name.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase()).replace(/[^A-Za-z0-9_]+/g, "_").replace(/^_+|_+$/g, "");
@@ -1361,7 +1369,7 @@ function nsFormulaValues(cells) {
   NS_DC.forEach(c => out[c + "21"] = round2(RR.reduce((a, r) => a + num(c + r), 0)));
   out.Q21 = round2(RR.reduce((a, r) => a + out["Q" + r], 0));
   out.I23 = "I23" in cells ? num("I23") : round1([26, 28, 30, 32, 34].reduce((a, r) => a + num("H" + r), 0));
-  out.I37 = out.I23;
+  out.I37 = "I37" in cells ? num("I37") : out.I23;
   out.E39 = out.E41 = out.Q21; if (out.Q21 > 0) out.E43 = out.Q21;
   return out;
 }

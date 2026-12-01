@@ -94,10 +94,10 @@ async function buildNotaSpesePdf(month) {
 function nsReviewData(month) {
   const fund = fundAccount(), fuel = fuelList(), weeks = [];
   const tx = fund ? rows("transactions").filter(t => t.kind === "trasferimento" && t.transfer_account_id === fund.id) : [];
-  nsMonthWeeks(month).forEach(mon => { const sun = addDays(mon, 6), w = kmWeek(mon), iw = isoWeek(mon);
-    const items = tx.filter(t => t.occurred_on >= mon && t.occurred_on <= sun)
+  nsMonthWeeks(month).forEach(mon => { const sun = addDays(mon, 6), w = kmWeekIn(mon, month), iw = isoWeek(mon);
+    const items = tx.filter(t => t.occurred_on >= mon && t.occurred_on <= sun && nsInMonth(t.occurred_on, month))
       .map(t => ({ id: t.id, day: t.occurred_on, desc: t.description || "Spesa di lavoro", amount: round2(Number(t.amount)), label: NS_LABELS[nsRowOf(t)], kind: "fondo" }))
-      .concat(fuel.filter(f => f.day >= mon && f.day <= sun).map(f => ({ id: "fuel:" + f.id, day: f.day, desc: "Rifornimento carta carburante", amount: round2(f.amount), label: NS_LABELS[14], kind: "carta" })))
+      .concat(fuel.filter(f => f.day >= mon && f.day <= sun && nsInMonth(f.day, month)).map(f => ({ id: "fuel:" + f.id, day: f.day, desc: "Rifornimento carta carburante", amount: round2(f.amount), label: NS_LABELS[14], kind: "carta" })))
       .sort((a, b) => a.day.localeCompare(b.day));
     weeks.push({ week: iw.week, monday: mon, sunday: sun, km: w.km, items, total: round2(items.reduce((a, x) => a + x.amount, 0)) }); });
   return { weeks, missing: notaSpeseData(month).missing };
