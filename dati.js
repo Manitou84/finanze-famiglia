@@ -871,10 +871,57 @@ function removeItem(id, snooze) {
   write("shop_list", { id, deleted_at: nowIso() });
   return until;
 }
-function finishShopping() {
+function finishShopping(store) {   // «Scarica prodotti acquistati»: toglie dalla lista quello che è nel carrello
   guard(); const done = shopItems().filter(i => i.checked_at);
   for (const i of done) write("shop_list", { id: i.id, deleted_at: nowIso() });
+  if (store && done.length) {   // il supermercato del giorno, per lo storico
+    const m = shopStoreDays(); m[todayIso()] = store;
+    const keep = Object.keys(m).sort().slice(-200); write("app_settings", { key: "shop_store_days", value: JSON.stringify(Object.fromEntries(keep.map(k => [k, m[k]]))) });
+  }
   return done.length;
+}
+/* supermercati principali, storico e prezzi (stesse chiavi del Mac: app_settings «shop_store_days», «shop_prices») */
+const SHOP_STORES = ["Alì", "Famila"];
+const jsonSetting = k => { const r = DB.t.app_settings[DB.hh + "|" + k]; try { return r && r.value ? JSON.parse(r.value) : {}; } catch (e) { return {}; } };
+const shopStoreDays = () => jsonSetting("shop_store_days");
+const shopPrices = () => jsonSetting("shop_prices");   // {id prodotto: {"Alì": {p: 1.29, d: "2026-12-02"}, "Famila": {…}}}
+function shopHistory() {   // giorni di spesa, dal più recente, con i prodotti presi quel giorno
+  const names = Object.fromEntries(Object.values(DB.t.shop_products || {}).map(p => [p.id, p.name]));
+  const by = {}, sd = shopStoreDays();
+  for (const b of rows("shop_purchases")) (by[b.bought_on] = by[b.bought_on] || new Set()).add(names[b.product_id] || "Prodotto tolto dal catalogo");
+  return Object.keys(by).sort().reverse().map(d => ({ day: d, store: sd[d] || null, items: [...by[d]].sort((a, b) => a.localeCompare(b)) }));
+}
+function saveProduct(id, d) {   // modifica dal catalogo: nome, reparto, prezzi
+  guard(); const p = DB.t.shop_products[id]; if (!p) throw new Error("Prodotto non trovato");
+  const name = String(d.name || "").trim().replace(/\s+/g, " "); if (!name) throw new Error("Scrivi il nome");
+  if (products().some(x => x.id !== id && shopKey(x.name) === shopKey(name))) throw new Error(`«${name}» c'è già nel catalogo`);
+  write("shop_products", { id, name: name[0].toUpperCase() + name.slice(1), department: d.department || "Altro" });
+  shopItems().filter(i => i.product_id === id && !i.checked_at).forEach(i => write("shop_list", { id: i.id, name: name[0].toUpperCase() + name.slice(1) }));
+  const pr = shopPrices(), cur = pr[id] || {};
+  for (const st of SHOP_STORES) {
+    const v = String(d.prices[st] == null ? "" : d.prices[st]).trim().replace(",", ".");
+    if (v === "") { delete cur[st]; continue; }
+    const n = Number(v); if (!(n > 0) || n > 9999) throw new Error(`Prezzo di ${st} non valido`);
+    if (!cur[st] || Math.abs(cur[st].p - n) > 0.001) cur[st] = { p: Math.round(n * 100) / 100, d: todayIso() };
+  }
+  if (Object.keys(cur).length) pr[id] = cur; else delete pr[id];
+  write("app_settings", { key: "shop_prices", value: JSON.stringify(pr) });
+}
+function deleteProduct(id) {
+  guard(); write("shop_products", { id, deleted_at: nowIso() });
+  shopItems().filter(i => i.product_id === id && !i.checked_at).forEach(i => write("shop_list", { id: i.id, deleted_at: nowIso() }));
+  const pr = shopPrices(); if (pr[id]) { delete pr[id]; write("app_settings", { key: "shop_prices", value: JSON.stringify(pr) }); }
+}
+function shopCompare() {   // confronto Alì / Famila sui prodotti con il prezzo in tutti e due
+  const pr = shopPrices(), [A, B] = SHOP_STORES, both = [], one = [];
+  for (const p of products()) {
+    const x = pr[p.id] || {};
+    if (x[A] && x[B]) both.push({ p, a: x[A], b: x[B], diff: Math.round((x[A].p - x[B].p) * 100) / 100 });
+    else if (x[A] || x[B]) one.push({ p, a: x[A] || null, b: x[B] || null });
+  }
+  both.sort((m, n) => Math.abs(n.diff) - Math.abs(m.diff));
+  const tot = st => Math.round(both.reduce((s, r) => s + r[st].p, 0) * 100) / 100;
+  return { both, one, totA: tot("a"), totB: tot("b"), winsA: both.filter(r => r.diff < 0).length, winsB: both.filter(r => r.diff > 0).length };
 }
 
 

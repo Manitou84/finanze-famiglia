@@ -1250,14 +1250,16 @@ function viewSpesa() {
       : cart.length ? `<div class="empty">Tutto nel carrello!</div>` : `<div class="card shop-help"><h2>Come funziona</h2><ol>
         <li><b>Aggiungi</b> i prodotti dal catalogo qui sopra, oppure scrivili. Se un prodotto non c'è, lo metto nel catalogo per la volta dopo.</li>
         <li><b>Al supermercato</b> tocca un prodotto quando lo metti nel carrello.</li>
-        <li><b>Alla cassa</b> tocca «Ho finito».</li>
+        <li><b>Alla cassa</b> tocca «Scarica prodotti acquistati».</li>
         <li>Dopo 3 acquisti imparo ogni quanto lo comprate e lo rimetto in lista da solo, con l'etichetta <span class="badge wait">suggerito</span>.</li></ol></div>`}
     ${cart.length ? `<div class="shop-dep">Nel carrello (${cart.length})</div><div class="card shop-card">${cart.map(i => `<div class="shop-it done" data-unchk="${i.id}">
         <span class="box"></span><span class="n">${esc(i.name)}</span></div>`).join("")}</div>
-      ${canEdit() ? `<button class="btn primary wide" id="sh-done" style="margin-bottom:16px">Ho finito</button>` : ""}` : ""}
+      ${canEdit() ? `<div class="shop-store"><span class="muted">Dove?</span>${SHOP_STORES.concat("Altro").map(x => `<button type="button" class="chip ${S.shopStore === x ? "on" : ""}" data-store="${esc(x)}">${esc(x)}</button>`).join("")}</div>
+        <button class="btn primary wide" id="sh-done" style="margin-bottom:16px">Scarica prodotti acquistati</button>` : ""}` : ""}
     ${soon.length ? `<div class="card"><h2>In arrivo</h2>${soon.map(({ p, left }) => `<div class="row"><span class="n">${esc(p.name)}<br>
       <span class="muted" style="font-size:12px">ogni ${st[p.id].interval} gg · ${left <= 0 ? "dovrebbe essere finito" : left === 1 ? "domani" : "tra " + left + " giorni"}</span></span>
-      ${canEdit() ? `<button class="btn" data-now="${p.id}" style="padding:6px 14px">+</button>` : ""}</div>`).join("")}</div>` : ""}`;
+      ${canEdit() ? `<button class="btn" data-now="${p.id}" style="padding:6px 14px">+</button>` : ""}</div>`).join("")}</div>` : ""}
+    <div class="shop-more"><button class="scan" id="sh-hist">Storico spesa</button><button class="scan" id="sh-cmp">Confronto prezzi ${SHOP_STORES.join(" / ")}</button></div>`;
   if ($("#sh-wake")) $("#sh-wake").onchange = e => { try { localStorage.setItem("finanze-wake", e.target.checked ? "1" : "0"); } catch (x) { } keepAwake(); };
   if ($("#sa")) $("#sa").onsubmit = async e => {
     e.preventDefault(); const v = $("#sa-n").value; if (!v.trim()) return;
@@ -1270,17 +1272,19 @@ function viewSpesa() {
   $$("[data-rm]").forEach(b => b.onclick = () => { removeItem(b.dataset.rm, false); viewSpesa(); });
   $$("[data-snz]").forEach(b => b.onclick = () => { const u = removeItem(b.dataset.snz, true); toast(u ? `Va bene, lo ripropongo dal ${shortDate(u)}` : "Tolto"); viewSpesa(); });
   $$("[data-now]").forEach(b => b.onclick = async () => { await addToList(DB.t.shop_products[b.dataset.now].name); viewSpesa(); });
+  $$("[data-store]").forEach(b => b.onclick = () => { S.shopStore = S.shopStore === b.dataset.store ? null : b.dataset.store; viewSpesa(); });
   if ($("#sh-done")) $("#sh-done").onclick = () => {
-    const n = finishShopping(); viewSpesa();
-    const cat = cats().find(c => c.name === "Spesa alimentare" && !c.deleted_at);
-    if (confirm(`Spesa finita (${n} prodotti). Vuoi registrare anche l'importo?`)) openTx(null, { kind: "spesa", occurred_on: todayIso(), category_id: cat ? cat.id : null });
+    const n = finishShopping(S.shopStore && S.shopStore !== "Altro" ? S.shopStore : null); S.shopStore = null; viewSpesa();
+    toast(`Spesa chiusa: ${n} ${n === 1 ? "prodotto" : "prodotti"} nello storico`);
   };
+  $("#sh-hist").onclick = openShopHistory;
+  $("#sh-cmp").onclick = openShopCompare;
 }
 
 function openShopCatalog() {
   S.catQ = "";
   const { sheet } = openSheet("Catalogo", `<input type="search" id="cq" placeholder="Cerca nel catalogo" autocomplete="off" style="margin-bottom:12px"><div id="cl"></div>
-    <p class="hint">Tocca un prodotto per metterlo in lista (o toglierlo). Prodotti, reparti e cadenze si modificano dal Mac.</p>`);
+    <p class="hint">Tocca un prodotto per metterlo in lista (o toglierlo). Con ✎ lo modifichi, gli metti i prezzi o lo cancelli.</p>`);
   const draw = () => {
     const q = shopKey(S.catQ), st = productStats();
     const onList = new Set(shopItems().filter(i => !i.checked_at).map(i => i.product_id));
@@ -1289,10 +1293,11 @@ function openShopCatalog() {
     const deps = SHOP_DEPARTMENTS.filter(d => byDep[d]).concat(Object.keys(byDep).filter(d => !SHOP_DEPARTMENTS.includes(d)));
     $("#cl", sheet).innerHTML = deps.map(d => `<div class="shop-dep">${esc(d)}</div><div class="card shop-card">${byDep[d].map(p => `<div class="shop-it ${onList.has(p.id) ? "picked" : ""}" data-cp="${p.id}">
       <span class="box"></span><span class="n">${esc(p.name)}${st[p.id] && st[p.id].interval ? `<br><span class="muted" style="font-size:12px">ogni ${st[p.id].interval} gg</span>` : ""}</span>
-      ${onList.has(p.id) ? '<span class="badge ok">in lista</span>' : ""}</div>`).join("")}</div>`).join("")
+      ${onList.has(p.id) ? '<span class="badge ok">in lista</span>' : ""}${canEdit() ? `<button class="btn link cp-ed" data-ce="${p.id}" aria-label="Modifica">✎</button>` : ""}</div>`).join("")}</div>`).join("")
       || `<div class="empty">Nessun prodotto${q ? ` con «${esc(S.catQ)}»` : ""}.${q && canEdit() ? `<br><button class="btn primary" id="cadd" style="margin-top:12px">Aggiungi «${esc(S.catQ)}»</button>` : ""}</div>`;
-    $$("[data-cp]", sheet).forEach(el => el.onclick = async () => {
-      if (!canEdit()) return;
+    $$("[data-ce]", sheet).forEach(b => b.onclick = e => { e.stopPropagation(); sheet.remove(); goSub(openShopCatalog, () => openProductEdit(b.dataset.ce)); });
+    $$("[data-cp]", sheet).forEach(el => el.onclick = async e => {
+      if (!canEdit() || e.target.closest("[data-ce]")) return;
       const it = shopItems().find(i => !i.checked_at && i.product_id === el.dataset.cp);
       if (it) removeItem(it.id, false); else await addToList(DB.t.shop_products[el.dataset.cp].name);
       draw();
@@ -1301,6 +1306,45 @@ function openShopCatalog() {
   };
   $("#cq", sheet).oninput = () => { S.catQ = $("#cq", sheet).value; draw(); };
   draw();
+}
+
+function openProductEdit(id) {
+  const p = DB.t.shop_products[id]; if (!p) return;
+  const pr = shopPrices()[id] || {}, st = productStats()[id] || {};
+  const deps = SHOP_DEPARTMENTS.includes(p.department) ? SHOP_DEPARTMENTS : SHOP_DEPARTMENTS.concat(p.department || []);
+  const { sheet } = openSheet("Prodotto", `
+    <label class="lbl">Nome</label><input type="text" id="pe-n" value="${esc(p.name)}" autocomplete="off">
+    <label class="lbl">Reparto</label><select id="pe-d">${deps.map(d => `<option ${d === (p.department || "Altro") ? "selected" : ""}>${esc(d)}</option>`).join("")}</select>
+    <label class="lbl">Prezzi</label><div class="pe-prices">${SHOP_STORES.map(x => `<div><span>${esc(x)}</span><input type="text" inputmode="decimal" data-pr="${esc(x)}" placeholder="€" value="${pr[x] ? String(pr[x].p.toFixed(2)).replace(".", ",") : ""}">
+      ${pr[x] ? `<small class="muted">del ${shortDate(pr[x].d)}</small>` : ""}</div>`).join("")}</div>
+    <p class="hint">${st.purchases ? `Comprato ${st.purchases} ${st.purchases === 1 ? "volta" : "volte"}${st.last ? `, l'ultima il ${shortDate(st.last)}` : ""}.` : "Non ancora comprato."} I prezzi servono per il confronto tra ${SHOP_STORES.join(" e ")}.</p>`,
+    () => { const prices = {}; $$("[data-pr]", sheet).forEach(i => prices[i.dataset.pr] = i.value);
+      saveProduct(id, { name: $("#pe-n", sheet).value, department: $("#pe-d", sheet).value, prices }); return "Prodotto salvato"; },
+    { del: { label: "Cancella dal catalogo", confirm: `Cancellare «${p.name}» dal catalogo? Lo storico degli acquisti resta.`, run: () => { deleteProduct(id); return "Prodotto cancellato"; } } });
+}
+
+const shopDay = iso => { const d = new Date(iso + "T12:00:00"); return `${["domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"][d.getDay()]} ${d.getDate()} ${MESI[d.getMonth()].toLowerCase()}${iso.slice(0, 4) !== todayIso().slice(0, 4) ? " " + iso.slice(0, 4) : ""}`; };
+function openShopHistory() {
+  const h = shopHistory();
+  openSheet("Storico spesa", h.length ? h.slice(0, 60).map(x => `<details class="card sh-day"${h[0] === x ? " open" : ""}><summary><b>${esc(shopDay(x.day))}</b>
+      <span class="muted">${x.store ? esc(x.store) + " · " : ""}${x.items.length} ${x.items.length === 1 ? "prodotto" : "prodotti"}</span></summary>
+      <ul>${x.items.map(n => `<li>${esc(n)}</li>`).join("")}</ul></details>`).join("")
+    : `<div class="empty">Ancora niente: lo storico si riempie quando spunti i prodotti al supermercato.</div>`);
+}
+
+function openShopCompare() {
+  const c = shopCompare(), [A, B] = SHOP_STORES, eu = v => eur(v);
+  const { sheet } = openSheet(`${A} o ${B}?`, `
+    ${c.both.length ? `<div class="card cmp-sum"><div><span>${esc(A)}</span><b class="num">${eu(c.totA)}</b><small>${c.winsA} più convenienti</small></div>
+      <div><span>${esc(B)}</span><b class="num">${eu(c.totB)}</b><small>${c.winsB} più convenienti</small></div></div>
+      <p class="hint" style="margin-top:-6px">Totale degli stessi ${c.both.length} prodotti con il prezzo in tutti e due. ${c.totA === c.totB ? "Pari." : `Conviene <b>${esc(c.totA < c.totB ? A : B)}</b> di ${eu(Math.abs(c.totA - c.totB))}.`}</p>
+      <div class="card shop-card">${c.both.map(r => `<div class="cmp-row" data-pe="${r.p.id}"><span class="n">${esc(r.p.name)}</span>
+        <span class="num ${r.diff < 0 ? "win" : ""}">${eu(r.a.p)}</span><span class="num ${r.diff > 0 ? "win" : ""}">${eu(r.b.p)}</span></div>`).join("")}</div>`
+      : `<div class="empty">Per il confronto servono i prezzi dello stesso prodotto in tutti e due i supermercati. Mettili dal catalogo con ✎.</div>`}
+    ${c.one.length ? `<div class="shop-dep">Manca un prezzo</div><div class="card shop-card">${c.one.map(r => `<div class="cmp-row" data-pe="${r.p.id}"><span class="n">${esc(r.p.name)}</span>
+      <span class="num">${r.a ? eu(r.a.p) : "—"}</span><span class="num">${r.b ? eu(r.b.p) : "—"}</span></div>`).join("")}</div>` : ""}`);
+  if (c.both.length || c.one.length) sheet.querySelectorAll(".shop-card").forEach(el => el.insertAdjacentHTML("afterbegin", `<div class="cmp-row cmp-h"><span class="n"></span><span>${esc(A)}</span><span>${esc(B)}</span></div>`));
+  $$("[data-pe]", sheet).forEach(el => el.onclick = () => { if (!canEdit()) return; sheet.remove(); goSub(openShopCompare, () => openProductEdit(el.dataset.pe)); });
 }
 
 /* ==========================================================================
