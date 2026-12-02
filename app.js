@@ -34,6 +34,7 @@ const ICON = {
   swap: '<path d="M7 7h12l-3-3M17 17H5l3 3"/>',
   pill: '<rect x="3" y="9" width="18" height="7" rx="3.5" transform="rotate(-35 12 12.5)"/><path d="M9.5 8.5l5 7"/>',
   chart: '<path d="M4 20V4M4 20h16"/><path d="M8 16v-4M12 16V8M16 16v-6"/>',
+  leaf: '<path d="M5 19c0-8 5-14 15-15-1 10-7 15-15 15z"/><path d="M5 19l8-8"/>',
   pills: '<circle cx="8" cy="8" r="4"/><path d="M5.2 10.8l5.6-5.6"/><rect x="12" y="12" width="9" height="5" rx="2.5"/>',
   bill: '<path d="M6 3h12v18l-2-1.5L14 21l-2-1.5L10 21l-2-1.5L6 21z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
   fuel: '<path d="M5 20V5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v15M4 20h11M5 10h9"/><path d="M14 8l3 3v6a1.5 1.5 0 0 0 3 0v-7l-3-3"/>',
@@ -507,7 +508,7 @@ async function openMedsHub() {
     <div class="mh-today">${xs.length ? xs.map(x => `<button class="mh-d" data-x="${x.id}"><b>${x.at.slice(11)}</b> ${esc(nameOf(x.med_id))} <span>${qtyText(x.qty)}</span></button>`).join("") : `<span class="muted">Oggi non hai ancora segnato niente</span>`}</div>
     ${meds.length ? `<div class="mh-quick">${meds.slice(0, 4).map(m => `<button class="mh-q" data-m="${m.id}"><span class="dot" style="background:${m.color}"></span>${esc(m.name)}</button>`).join("")}</div>` : ""}
     <button class="btn primary wide" id="mh-take" style="margin:2px 0 12px">Ho preso una pastiglia</button>
-    <div class="wk-keys">${key("mh-list", ICON.list, "Elenco")}${key("mh-cal", ICON.cal, "Calendario")}${key("mh-graf", ICON.chart, "Grafici")}${key("mh-farm", ICON.pills, "Farmaci")}</div>`;
+    <div class="wk-keys">${key("mh-list", ICON.list, "Elenco")}${key("mh-cal", ICON.cal, "Calendario")}${key("mh-graf", ICON.chart, "Grafici")}${key("mh-farm", ICON.pills, "Farmaci")}${key("mh-al", ICON.leaf, "Allergia")}</div>`;
   document.body.appendChild(sheet); document.body.style.overflow = "hidden";
   if (reuse) sheet.classList.add("on", "back");
   requestAnimationFrame(() => { bg.classList.add("on"); sheet.classList.add("on"); });
@@ -522,6 +523,39 @@ async function openMedsHub() {
   $$(".mh-q", sheet).forEach(b => b.onclick = go(() => openDose({ at: `${t}T${new Date().toTimeString().slice(0, 5)}`, qty: 1, med_id: b.dataset.m, isNew: true })));
   $$(".mh-d", sheet).forEach(b => b.onclick = go(async () => { const x = xs.find(z => z.id === b.dataset.x); if (x) openDose(x); }));
   [["mh-list", "lista"], ["mh-cal", "cal"], ["mh-graf", "graf"], ["mh-farm", "farm"]].forEach(([id, tab]) => $("#" + id, sheet).onclick = go(() => openMeds(tab)));
+  $("#mh-al", sheet).onclick = go(() => openAllergy());
+}
+
+/* ---------- Allergia: sola lettura, copia CIFRATA che arriva dal Mac (meds_<utente>_allergia, stessa password delle pastiglie) ---------- */
+const AL_COL = { Visita: "#2F6FDB", Esame: "#0E8A6A", Terapia: "#D9822B", Altro: "#7A8494" };
+async function openAllergy(q) {
+  const data = await medRead("allergia", null), items = (data && data.items) || [];
+  const qq = String(q || "").trim().toLowerCase();
+  const shown = items.filter(x => !qq || [x.title, x.kind, x.doctor, x.summary, x.therapy, x.allergens, x.text].join(" ").toLowerCase().includes(qq));
+  const years = []; shown.forEach(x => { const y = x.day.slice(0, 4); let g = years.find(z => z.y === y); if (!g) years.push(g = { y, xs: [] }); g.xs.push(x); });
+  const { sheet } = openSheet("Allergia", items.length ? `
+    <input type="search" id="al-q" placeholder="Cerca (es. spirometria, graminacee)" value="${esc(q || "")}" autocomplete="off" style="margin-bottom:10px">
+    <div class="al-leg">${Object.entries(AL_COL).map(([k, c]) => `<span><i style="background:${c}"></i>${k}</span>`).join("")}</div>
+    ${years.map(g => `<div class="shop-dep">${g.y}</div><div class="al-tl">${g.xs.map(x => `<button class="al-it" data-al="${esc(x.id)}" style="--c:${AL_COL[x.kind] || AL_COL.Altro}">
+      <span class="al-d">${shortDate(x.day)}</span><span class="al-b"><b>${esc(x.title || x.kind)}</b><small>${esc(x.kind)}${x.doctor ? " · " + esc(x.doctor) : ""}</small>
+      ${x.allergens ? `<small class="al-alg">${esc(x.allergens)}</small>` : ""}</span><span class="chev">›</span></button>`).join("")}</div>`).join("") || `<div class="empty">Niente con «${esc(q)}».</div>`}
+    <p class="hint">Sola lettura. Si aggiorna dal Mac (Salute › Allergia) quando lì le pastiglie sono aperte${data && data.at ? ` · ultimo aggiornamento ${shortDate(data.at.slice(0, 10))} ${data.at.slice(11)}` : ""}.</p>`
+    : `<div class="empty">Ancora niente qui.<br><span class="muted" style="font-size:14px">Apri il programma sul Mac con le pastiglie sbloccate: visite ed esami dell'allergia arrivano qui cifrati.</span></div>`);
+  const qi = $("#al-q", sheet);
+  if (qi) qi.onchange = () => { sheet.remove(); goSub(S.hubFn || openMedsHub, () => openAllergy(qi.value)); };
+  $$("[data-al]", sheet).forEach(b => b.onclick = () => { const x = items.find(i => i.id === b.dataset.al); sheet.remove(); goSub(() => openAllergy(q), () => openAllergyItem(x)); });
+}
+function openAllergyItem(x) {
+  const sec = (t, v) => v ? `<div class="al-sec"><h3>${t}</h3><p>${esc(v).replace(/\n/g, "<br>")}</p></div>` : "";
+  const labs = (x.labs || []).filter(l => l && l.name);
+  openSheet(x.title || x.kind, `
+    <div class="al-head" style="--c:${AL_COL[x.kind] || AL_COL.Altro}"><span class="al-kind">${esc(x.kind)}</span> <b>${esc(longDateW(x.day))}</b>
+      ${x.doctor || x.place ? `<div class="muted" style="font-size:14px;margin-top:2px">${esc([x.doctor, x.place].filter(Boolean).join(" · "))}</div>` : ""}</div>
+    ${x.allergens ? `<div class="al-chips">${x.allergens.split(/\s*,\s*/).filter(Boolean).map(a => `<span>${esc(a)}</span>`).join("")}</div>` : ""}
+    ${sec("In sintesi", x.summary)}${sec("Terapia", x.therapy)}${sec("Controlli", x.followup)}${x.next_check ? sec("Prossimo controllo", longDateW(x.next_check)) : ""}
+    ${labs.length ? `<div class="al-sec"><h3>Valori</h3><div class="card shop-card">${labs.map(l => `<div class="cmp-row" style="grid-template-columns:minmax(0,1fr) auto"><span class="n">${esc(l.name)}</span>
+      <span class="num ${l.flag ? "out" : ""}">${esc(String(l.value ?? ""))} ${esc(l.unit || "")}${l.flag ? " " + esc(l.flag) : ""}</span></div>`).join("")}</div></div>` : ""}
+    ${x.text ? `<details class="al-txt"><summary>Testo completo del documento</summary><p>${esc(x.text).replace(/\n/g, "<br>")}</p></details>` : ""}`);
 }
 /* prima di aprire: password da creare o da inserire (una volta per telefono) */
 async function medsGate(next) {

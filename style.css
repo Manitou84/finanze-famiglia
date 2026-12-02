@@ -594,3 +594,13 @@ body.wk-bottom .sheet.drawer.back { animation: wk-shrink .28s cubic-bezier(.2, .
 .cmp-row { display: grid; grid-template-columns: minmax(0, 1fr) 70px 70px; gap: 8px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 14.5px; }
 .cmp-row:last-child { border-bottom: 0; } .cmp-row .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cmp-row .num { text-align: right; }
 .cmp-row .win { color: #0E8A6A; font-weight: 700; } .cmp-h { font-size: 12px; color: var(--muted); font-weight: 700; padding: 8px 0 4px; } .cmp-h span:not(.n) { text-align: right; }
+.al-leg { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin: 0 4px 10px; } .al-leg i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
+.al-tl { position: relative; margin: 0 0 14px 10px; padding-left: 14px; border-left: 2px solid var(--line); }
+.al-it { position: relative; display: grid; grid-template-columns: 56px minmax(0, 1fr) 12px; gap: 8px; align-items: center; width: 100%; text-align: left; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--c); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; color: inherit; font: inherit; }
+.al-it::before { content: ""; position: absolute; left: -22px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: var(--c); border: 2px solid var(--bg, #fff); }
+.al-d { font-size: 13px; color: var(--muted); } .al-b { min-width: 0; } .al-b b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .al-b small { display: block; font-size: 12.5px; color: var(--muted); }
+.al-b .al-alg { color: var(--text); opacity: .8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .al-it .chev { color: var(--muted); }
+.al-head { border-left: 4px solid var(--c); padding: 4px 0 4px 12px; margin-bottom: 12px; } .al-kind { display: inline-block; background: var(--c); color: #fff; border-radius: 999px; padding: 2px 10px; font-size: 12.5px; font-weight: 700; margin-right: 6px; }
+.al-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; } .al-chips span { font-size: 13px; border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; }
+.al-sec h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 14px 0 4px; } .al-sec p { margin: 0; font-size: 15px; line-height: 1.45; }
+.al-txt { margin-top: 16px; font-size: 14px; } .al-txt summary { font-weight: 600; color: var(--accent, #1B4FD8); } .al-txt p { color: var(--muted); line-height: 1.5; }
