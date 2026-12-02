@@ -781,6 +781,19 @@ function shopParams() {
 }
 const products = () => rows("shop_products").sort((a, b) => (a.sort_order - b.sort_order) || a.name.localeCompare(b.name));
 const shopItems = () => rows("shop_list");
+// a mezzanotte la spesa si chiude da sola: il carrello di un giorno precedente esce dalla lista (lo storico resta), come sul Mac
+function shopAutoClear() {
+  const t = todayIso(); let n = 0;
+  try {
+    for (const i of shopItems()) {
+      if (!i.checked_at) continue;
+      const d = new Date(i.checked_at); if (isNaN(d)) continue;
+      const loc = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      if (loc < t) { write("shop_list", { id: i.id, deleted_at: nowIso() }); n++; }
+    }
+  } catch (e) { /* account in sola lettura: ci pensa l'altro dispositivo */ }
+  return n;
+}
 function cadenceOf(dates, p) {
   const days = [...new Set(dates)].sort();
   if (days.length < Math.max(2, p.min_purchases)) return null;

@@ -1259,6 +1259,7 @@ function openTx(t, preset) {
    ========================================================================== */
 let shopSuggesting = false;
 function viewSpesa() {
+  shopAutoClear();
   if (!shopSuggesting) { shopSuggesting = true; shopSuggest().then(n => { shopSuggesting = false; if (n && S.view === "spesa" && !$("#sheet")) viewSpesa(); }); }
   const items = shopItems(), todo = items.filter(i => !i.checked_at).sort((a, b) => a.added_on.localeCompare(b.added_on) || String(a.updated_at).localeCompare(String(b.updated_at)));
   const cart = items.filter(i => i.checked_at).sort((a, b) => String(b.checked_at).localeCompare(String(a.checked_at)));
@@ -1286,7 +1287,7 @@ function viewSpesa() {
         <li><b>Al supermercato</b> tocca un prodotto quando lo metti nel carrello.</li>
         <li><b>Alla cassa</b> tocca «Scarica prodotti acquistati».</li>
         <li>Dopo 3 acquisti imparo ogni quanto lo comprate e lo rimetto in lista da solo, con l'etichetta <span class="badge wait">suggerito</span>.</li></ol></div>`}
-    ${cart.length ? `<div class="shop-dep">Nel carrello (${cart.length})</div><div class="card shop-card">${cart.map(i => `<div class="shop-it done" data-unchk="${i.id}">
+    ${cart.length ? `<div class="shop-dep">Nel carrello (${cart.length}) <span style="text-transform:none;font-weight:400;letter-spacing:0">· a mezzanotte si scarica da solo</span></div><div class="card shop-card">${cart.map(i => `<div class="shop-it done" data-unchk="${i.id}">
         <span class="box"></span><span class="n">${esc(i.name)}</span></div>`).join("")}</div>
       ${canEdit() ? `<div class="shop-store"><span class="muted">Dove?</span>${SHOP_STORES.concat("Altro").map(x => `<button type="button" class="chip ${S.shopStore === x ? "on" : ""}" data-store="${esc(x)}">${esc(x)}</button>`).join("")}</div>
         <button class="btn primary wide" id="sh-done" style="margin-bottom:16px">Scarica prodotti acquistati</button>` : ""}` : ""}
