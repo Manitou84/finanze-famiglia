@@ -604,3 +604,5 @@ body.wk-bottom .sheet.drawer.back { animation: wk-shrink .28s cubic-bezier(.2, .
 .al-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; } .al-chips span { font-size: 13px; border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; }
 .al-sec h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 14px 0 4px; } .al-sec p { margin: 0; font-size: 15px; line-height: 1.45; }
 .al-txt { margin-top: 16px; font-size: 14px; } .al-txt summary { font-weight: 600; color: var(--accent, #1B4FD8); } .al-txt p { color: var(--muted); line-height: 1.5; }
+.hn-eye { -webkit-appearance: none; appearance: none; border: 0; background: rgba(255,255,255,.14); color: inherit; width: 30px; height: 30px; border-radius: 50%; display: inline-grid; place-items: center; vertical-align: middle; margin-left: 6px; padding: 0; cursor: pointer; }
+.hn-eye svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

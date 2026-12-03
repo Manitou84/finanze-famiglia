@@ -205,8 +205,10 @@ function viewHome() {
     <section class="hn-hero" aria-label="Saldo e mese">
       <div class="hello">${isNow ? (hr < 13 ? "Buongiorno" : hr < 18 ? "Buon pomeriggio" : "Buonasera") : intro}</div>
       <div class="name">${isNow ? (me ? "Ciao, " + esc(me) : "Ciao") : esc(monthName(S.month).replace(/^./, c => c.toUpperCase()))}</div>
-      <div class="lbl">Saldo sui conti</div><div class="big num">${eur(tot)}</div>
-      <div class="duo2"><div><span>Entrate</span><b class="num pin">+${eur(d.income)}</b></div><div><span>Uscite</span><b class="num pout">−${eur(d.expense)}</b></div></div>
+      <div class="lbl">Saldo sui conti <button class="hn-eye" id="hn-eye" aria-label="${hideSaldo() ? "Mostra il saldo" : "Nascondi il saldo"}" aria-pressed="${hideSaldo()}">
+        <svg viewBox="0 0 24 24" aria-hidden="true">${hideSaldo() ? '<path d="M3 3l18 18"/><path d="M10.6 5.1A9.8 9.8 0 0 1 12 5c5.5 0 9 5.5 9 7 0 .7-.8 2.2-2.2 3.6M6.6 6.6C4.4 8 3 10.6 3 12c0 1.5 3.5 7 9 7 1.8 0 3.4-.6 4.7-1.4"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>' : '<path d="M3 12c0-1.5 3.5-7 9-7s9 5.5 9 7-3.5 7-9 7-9-5.5-9-7z"/><circle cx="12" cy="12" r="3"/>'}</svg></button></div>
+      <div class="big num">${hideSaldo() ? "•••••• €" : eur(tot)}</div>
+      <div class="duo2"><div><span>Entrate</span><b class="num pin">${hideSaldo() ? "•••• €" : "+" + eur(d.income)}</b></div><div><span>Uscite</span><b class="num pout">${hideSaldo() ? "•••• €" : "−" + eur(d.expense)}</b></div></div>
     </section>
     ${canEdit() ? `<div class="hn-quick">
       <button id="q-add"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.plus}</svg>Spesa</button>
@@ -266,6 +268,7 @@ function viewHome() {
   if ($("#fc-open")) $("#fc-open").onclick = openForecast;
   bindHomeKm(); bindHomeMeds();
   if ($("#q-add")) $("#q-add").onclick = () => openTx();
+  $("#hn-eye").onclick = () => { try { localStorage.setItem("ff-hide-saldo", hideSaldo() ? "0" : "1"); } catch (e) { /* niente memoria: resta com'è */ } render(); };
   $$(".donut-wrap [data-ck]").forEach(b => b.onclick = () => openCatPie(b.dataset.ck));
   if ($("#q-meds")) $("#q-meds").onclick = () => medsGate(() => openMedsHub());
   if ($("#q-meds")) $("#q-meds").onclick = () => medsGate(() => openMedsHub());
@@ -1258,6 +1261,9 @@ function openTx(t, preset) {
    Spesa
    ========================================================================== */
 let shopSuggesting = false;
+// saldo nascosto (solo su questo telefono): occhio accanto a «Saldo sui conti»
+const hideSaldo = () => { try { return localStorage.getItem("ff-hide-saldo") === "1"; } catch (e) { return false; } };
+
 function viewSpesa() {
   shopAutoClear();
   if (!shopSuggesting) { shopSuggesting = true; shopSuggest().then(n => { shopSuggesting = false; if (n && S.view === "spesa" && !$("#sheet")) viewSpesa(); }); }
