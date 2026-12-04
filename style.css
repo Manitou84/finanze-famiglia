@@ -606,3 +606,45 @@ body.wk-bottom .sheet.drawer.back { animation: wk-shrink .28s cubic-bezier(.2, .
 .al-txt { margin-top: 16px; font-size: 14px; } .al-txt summary { font-weight: 600; color: var(--accent, #1B4FD8); } .al-txt p { color: var(--muted); line-height: 1.5; }
 .hn-eye { -webkit-appearance: none; appearance: none; border: 0; background: rgba(255,255,255,.14); color: inherit; width: 30px; height: 30px; border-radius: 50%; display: inline-grid; place-items: center; vertical-align: middle; margin-left: 6px; padding: 0; cursor: pointer; }
 .hn-eye svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* barra in basso: «Menu» con le voci a comparsa */
+.tabbar .ic { position: relative; } .mb-dot { position: absolute; top: 2px; right: 10px; width: 9px; height: 9px; border-radius: 50%; background: #E5484D; border: 2px solid var(--panel); }
+.tabbar #morebtn.open .ic { background: color-mix(in srgb, var(--text) 10%, transparent); }
+.more-bg { position: fixed; inset: 0; z-index: 7; background: rgba(15, 27, 51, .18); opacity: 0; transition: opacity .2s; } .more-bg.on { opacity: 1; }
+.more-pop { position: fixed; z-index: 8; left: 12px; right: 12px; bottom: calc(var(--tb-h, 84px) + 8px); display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; padding: 12px;
+  border-radius: 24px; background: color-mix(in srgb, var(--panel) 82%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6);
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent); box-shadow: 0 18px 44px rgba(15, 27, 51, .22);
+  opacity: 0; transform: translateY(14px) scale(.98); transform-origin: 85% 100%; transition: opacity .2s, transform .2s; }
+.more-pop.on { opacity: 1; transform: none; }
+.more-pop button { -webkit-appearance: none; appearance: none; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 18px; padding: 14px 12px; text-align: left; font: inherit;
+  display: grid; grid-template-columns: 26px 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; min-height: 64px; }
+.more-pop button svg { grid-row: span 2; width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.more-pop button b { font-size: 15px; } .more-pop button em { font-style: normal; font-size: 12px; color: var(--muted); grid-column: 2; }
+.more-pop button.todo { border-color: #E3A73A; box-shadow: inset 0 0 0 1px #E3A73A; } .more-pop button.todo em { color: #A76A00; font-weight: 600; }
+/* Work e Pastiglie (pannelli dal Menu): galleggiano sopra la barra in basso, come il Menu; la barra resta visibile */
+body.wk-bottom .sheet.drawer:not(.sub) { left: 12px; right: 12px; width: auto; bottom: calc(var(--tb-h, 84px) + 8px); max-height: calc(100vh - var(--tb-h, 84px) - var(--safe-t) - 70px);
+  border-radius: 24px; padding: 12px 14px 14px; background: color-mix(in srgb, var(--panel) 86%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6); border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  box-shadow: 0 18px 44px rgba(15, 27, 51, .22); transform: translateY(14px) scale(.98); opacity: 0; transition: opacity .2s, transform .2s; }
+body.wk-bottom .sheet.drawer:not(.sub).on { transform: none; opacity: 1; }
+body.wk-bottom .sheet.drawer:not(.sub) .wk-grab { display: none; }
+/* lo sfondo scuro si ferma sopra la barra: la barra resta viva e si può toccare */
+body:has(.sheet.drawer.on:not(.sub)) .drawer-bg, .more-bg { bottom: var(--tb-h, 84px); }
+.more-pop .mp-head { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; margin: -2px 2px 0; }
+.more-pop .mp-head h3 { margin: 0; font-size: 18px; } .more-pop .mp-head .mp-back { all: unset; color: var(--accent, #1B4FD8); font-size: 15px; cursor: pointer; padding: 4px 2px; }
+.more-pop button.mp-wide { grid-column: 1 / -1; }
+/* un solo modo per tornare indietro: «‹ Indietro» in alto a sinistra, ovunque */
+.wk-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; } .wk-top h2 { text-align: center; } .wk-top .btn.link { justify-self: start; padding-left: 0; }
+.more-pop .mp-head { display: grid; grid-template-columns: 1fr auto 1fr; } .more-pop .mp-head h3 { text-align: center; }
+/* Menu su una riga: icona sopra, nome sotto */
+.more-pop { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 10px; }
+.more-pop > button:not(.mp-back) { grid-template-columns: 1fr; grid-template-rows: auto; justify-items: center; text-align: center; row-gap: 4px; padding: 12px 4px 10px; min-height: 0; border-radius: 16px; }
+.more-pop > button:not(.mp-back) svg { grid-row: auto; width: 26px; height: 26px; }
+.more-pop > button:not(.mp-back) b { font-size: 12.5px; } .more-pop > button:not(.mp-back) em { grid-column: auto; font-size: 11px; line-height: 1.1; }
+.more-pop button.mp-wide { grid-column: 1 / -1; }
+/* regola: i pannelli a comparsa si chiudono con ✕ in alto a destra; le pagine intere con «‹ Indietro» in alto a sinistra */
+.wk-top, .more-pop .mp-head { display: flex; align-items: center; justify-content: space-between; } .wk-top h2, .more-pop .mp-head h3 { text-align: left; }
+.more-pop .mp-head { grid-column: 1 / -1; margin: 0 2px 2px; } .more-pop .mp-head h3 { font-size: 18px; margin: 0; }
+.more-pop .wk-x, .wk-top .wk-x { all: unset; box-sizing: border-box; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; cursor: pointer;
+  background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
+/* stesso sfondo per tutti i pannelli a comparsa: pagina sotto scurita e sfocata */
+.more-bg, .drawer-bg { background: rgba(15, 27, 51, .28) !important; -webkit-backdrop-filter: blur(8px) !important; backdrop-filter: blur(8px) !important; }

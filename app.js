@@ -21,6 +21,7 @@ const ICON = {
   home: '<path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
   list: '<path d="M5 7h14M5 12h14M5 17h9"/>',
   cal: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+  grid: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/>',
   more: '<circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/>',
   fam: '<circle cx="8" cy="8" r="2.6"/><circle cx="16" cy="8" r="2.6"/><path d="M3.5 19c0-3 2-5 4.5-5s4.5 2 4.5 5M11.5 19c0-3 2-5 4.5-5s4.5 2 4.5 5"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>',
@@ -96,6 +97,49 @@ function renderLogin(mode, msg) {
 /* ==========================================================================
    Struttura
    ========================================================================== */
+/* menu a comparsa dalla barra in basso: Work, Pastiglie, Fattura, Famiglia (per chi tiene i km); per gli altri Famiglia e Scontrino */
+function openMore() {
+  const old = document.querySelector(".more-pop"); if (old) { closeMore(); return; }
+  const tiles = [];
+  if (canEdit() && kmMine()) { const st = kmQuickState(); tiles.push(["work", ICON.car, "Work", st.text, st.todo]); }
+  if (canEdit() && kmMine()) tiles.push(["bill", ICON.bill, "Fattura"]);
+  else if (canEdit()) tiles.push(["scan", ICON.receipt, "Scontrino"]);
+  tiles.push(["fam", ICON.fam, "Famiglia"]);
+  if (canEdit() && (medsOwner() || kmMine())) tiles.push(["meds", ICON.pill, "Pastiglie"]);
+  const bg = document.createElement("div"); bg.className = "more-bg";
+  const pop = document.createElement("div"); pop.className = "more-pop"; pop.setAttribute("role", "menu");
+  pop.innerHTML = `<div class="mp-head"><h3>Menu</h3><button class="wk-x" data-mk="close" aria-label="Chiudi">✕</button></div>` + tiles.map(([k, ic, l, sub, todo]) => `<button role="menuitem" data-mk="${k}" class="${todo ? "todo" : ""}"><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg><b>${l}</b>${sub ? `<em>${esc(sub)}</em>` : ""}</button>`).join("");
+  document.body.append(bg, pop);
+  requestAnimationFrame(() => { bg.classList.add("on"); pop.classList.add("on"); });
+  $("#morebtn").classList.add("open");
+  bg.onclick = closeMore;
+  const act = { work: () => openKmHub(), meds: () => medsGate(() => openMedsHub()), bill: () => billingGet() ? openBilling() : openBillingEdit(),
+    scan: () => { openTx(); const f = $("#scanf"); if (f) f.click(); } };
+  const bind = () => $$("[data-mk]", pop).forEach(b => b.onclick = () => {
+    if (b.dataset.mk === "fam") return famMenu();
+    if (b.dataset.mk === "back") { pop.innerHTML = tilesHtml; return bind(); }
+    if (b.dataset.mk === "close") return closeMore();
+    closeMore(true); act[b.dataset.mk]();
+  });
+  const tilesHtml = pop.innerHTML;
+  // Famiglia: seconda barra nello stesso riquadro, con le persone e la pagina completa
+  const famMenu = () => {
+    pop.innerHTML = `<div class="mp-head"><h3>Famiglia</h3><button class="wk-x" data-mk="close" aria-label="Chiudi">✕</button></div>
+      ${people().map(p => `<button data-pp="${p.id}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.fam}</svg><b>${esc(p.name)}</b><em>${esc(p.role || "")}</em></button>`).join("")}
+      <button class="mp-wide" data-pg="1"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.list}</svg><b>Tutta la famiglia</b><em>documenti, visite, paghetta, 730</em></button>`;
+    bind();
+    $$("[data-pp]", pop).forEach(b => b.onclick = () => { closeMore(true); S.view = "famiglia"; render(); openPersonDetail(b.dataset.pp); });
+    $("[data-pg]", pop).onclick = () => { closeMore(true); S.view = "famiglia"; render(); window.scrollTo(0, 0); };
+  };
+  bind();
+}
+function closeMore(now) {
+  const bg = document.querySelector(".more-bg"), pop = document.querySelector(".more-pop"); if (!pop) return;
+  $("#morebtn") && $("#morebtn").classList.remove("open");
+  if (now) { bg && bg.remove(); pop.remove(); return; }
+  bg && bg.classList.remove("on"); pop.classList.remove("on"); setTimeout(() => { bg && bg.remove(); pop.remove(); }, 200);
+}
+
 function renderShell() {
   $("#app").innerHTML = `
     <header class="top">
@@ -109,9 +153,14 @@ function renderShell() {
       <button data-v="movimenti"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.list}</svg></span>Movimenti</button>
       <button class="add" id="addbtn" aria-label="Aggiungi una spesa"><span>+</span></button>
       <button data-v="spesa"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.cart}</svg></span>Spesa</button>
-      <button data-v="famiglia"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.fam}</svg></span>Famiglia</button>
+      <button id="morebtn" aria-haspopup="true"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.grid}</svg><i class="mb-dot" hidden></i></span>Menu</button>
     </nav>`;
-  $$(".tabbar [data-v]").forEach(b => b.onclick = () => { S.view = b.dataset.v; render(); window.scrollTo(0, 0); });
+  // altezza della barra in basso (dal fondo dello schermo al suo bordo alto): i pannelli si appoggiano lì sopra
+  const tbH = () => { const t = $(".tabbar"); if (t) document.documentElement.style.setProperty("--tb-h", Math.round(innerHeight - t.getBoundingClientRect().top) + "px"); };
+  tbH(); addEventListener("resize", tbH); setTimeout(tbH, 300);
+  $("#morebtn").onclick = () => { const hub = document.querySelector(".sheet.drawer:not(.sub)"); if (hub) { closeHubs(); return; } openMore(); };
+  const closeHubs = () => { closeMore(true); if (document.querySelector(".sheet.drawer:not(.sub)")) { $$(".sheet.drawer, .drawer-bg").forEach(e => e.remove()); document.body.style.overflow = ""; S.kmMode = false; S.hubFn = null; } };
+  $$(".tabbar [data-v]").forEach(b => b.onclick = () => { closeHubs(); S.view = b.dataset.v; render(); window.scrollTo(0, 0); });
   $("#addbtn").onclick = () => openTx();
   $("#gear").onclick = () => { S.view = "altro"; render(); window.scrollTo(0, 0); };
   $("#mp").onclick = () => { S.month = shiftMonth(S.month, -1); render(); };
@@ -133,6 +182,8 @@ function render() {
   if (!$("#view")) return;
   if (!S.keepKm && !document.querySelector(".sheet")) S.kmMode = false;   // uscito dal menu Km
   $$(".tabbar [data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === (S.view === "scadenze" ? "home" : S.view)));
+  $("#morebtn").classList.toggle("on", S.view === "famiglia");
+  const kmTodo = canEdit() && kmMine() && kmQuickState().todo; $(".mb-dot").hidden = !kmTodo;
   const withMonth = ["home", "movimenti", "scadenze"].includes(S.view);
   $("#mnav").style.display = withMonth ? "" : "none";
   $("#gear").classList.toggle("on", S.view === "altro");
@@ -210,13 +261,7 @@ function viewHome() {
       <div class="big num">${hideSaldo() ? "•••••• €" : eur(tot)}</div>
       <div class="duo2"><div><span>Entrate</span><b class="num pin">${hideSaldo() ? "•••• €" : "+" + eur(d.income)}</b></div><div><span>Uscite</span><b class="num pout">${hideSaldo() ? "•••• €" : "−" + eur(d.expense)}</b></div></div>
     </section>
-    ${canEdit() ? `<div class="hn-quick">
-      <button id="q-add"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.plus}</svg>Spesa</button>
-      ${kmMine() ? `<button id="q-bill"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.bill}</svg>Fattura</button>`   /* chi tiene i km: dati per la fattura al posto dello scontrino */
-        : `<button id="q-scan"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.receipt}</svg>Scontrino</button>`}
-      ${kmMine() ? (() => { const st = kmQuickState(); return `<button id="q-km" class="${st.todo ? "todo" : ""}" aria-label="Work, km lavoro: ${esc(st.text)}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.car}</svg>Work<em>${esc(st.text)}</em></button>`; })() : ""}
-      ${medsOwner() && canEdit() ? `<button id="q-meds"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.pill}</svg>Pastiglie</button>`   /* chi ha le pastiglie: al posto di Lista (la spesa è nella barra in basso) */
-        : `<button id="q-list"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.cart}</svg>Lista</button>`}</div>` : ""}
+
     ${isNow && medsOwner() ? pollenHigh().slice(0, 1).map(p => `<div class="card alert ${p.level === "molto alto" ? "late" : "wait"}" id="pol-al"><b>Graminacee ${p.level === "molto alto" ? "molto alte" : "alte"} ${p.day === todayIso() ? "oggi" : p.day === addDays(todayIso(), 1) ? "domani" : dayLabel(p.day)}</b> ${Math.round(p.v)} granuli/m³${pollenHigh().length > 1 ? " e nei giorni dopo" : ""}: tieni a portata la terapia ›</div>`).join("") : ""}
     ${isNow ? uploadReminders().map(x => `<div class="card alert ${x.lv === "30" ? "wait" : "late"}"><b>Promemoria</b> ${esc(x.text)}</div>`).join("") : ""}
     ${dl.filter(x => x.level).map(x => `<div class="card alert ${x.level === "30" ? "wait" : "late"}"><b>${esc(x.label)} ${esc(x.vehicle)}</b>
@@ -405,6 +450,7 @@ function kmQuickState() {
 // come si apre «Work»: "side" = barra da destra, "bottom" = pannello dal basso e schermate a tutto schermo
 const WORK_STYLE = "bottom";
 function openKmHub() {
+  closeMore(true);
   document.body.classList.toggle("wk-bottom", WORK_STYLE === "bottom");
   S.kmMode = true; S.hubFn = openKmHub;
   const t = todayIso(), dow = new Date(t + "T12:00:00").getDay(), rs = kmRows();
@@ -497,6 +543,7 @@ async function bindHomeMeds() {
 }
 /* ---------- menu «Pastiglie» dal basso (come Work): oggi, «Ho preso», e Elenco / Calendario / Grafici / Farmaci ---------- */
 async function openMedsHub() {
+  closeMore(true);
   S.kmMode = true; S.hubFn = openMedsHub; S.keepKm = false;
   document.body.classList.add("wk-bottom");
   const t = todayIso(), meds = (await medsList()).filter(m => m.active !== false);
@@ -835,7 +882,7 @@ function openBilling() {
   const same = b.vat && b.cf && digits(b.vat) === digits(b.cf);    // P.IVA e C.F. uguali: un riquadro solo
   const tile = (k, label, cls = "") => b[k] ? `<button class="bc-t ${cls}" data-k="${k}"><span>${label}</span><b>${esc(b[k])}</b><i>Copia</i></button>` : "";
   document.body.insertAdjacentHTML("beforeend", `<div id="bill" class="bill" role="dialog" aria-label="Dati per la fattura">
-    <div class="bill-top"><button id="bill-x">Chiudi</button><button id="bill-ed">Modifica</button></div>
+    <div class="bill-top"><button id="bill-x">‹ Indietro</button><button id="bill-ed">Modifica</button></div>
     <div class="bill-card">
       ${b.qr ? `<div class="bc-qr"><img src="${b.qr}" alt="QR code per la fattura"><span>Inquadra il codice per i dati di fatturazione</span></div>` : ""}
       <div class="bc-head"><span class="bc-pill">Fattura intestata a</span>
@@ -1110,7 +1157,7 @@ function openCatAll() {
   const P = S.catPie; if (!P) return;
   S.catAllOpen = true;
   const el = document.createElement("div"); el.className = "cp-all"; el.id = "sheet";
-  el.innerHTML = `<div class="cp-top"><button class="btn link" id="cp-x">Chiudi</button><h2>Tutte le categorie</h2><span class="muted">${MESI[+P.month.slice(5) - 1]} ${P.month.slice(0, 4)}</span></div>
+  el.innerHTML = `<div class="cp-top"><button class="btn link" id="cp-x">‹ Indietro</button><h2>Tutte le categorie</h2><span class="muted">${MESI[+P.month.slice(5) - 1]} ${P.month.slice(0, 4)}</span></div>
     <div class="cp-body"><div class="cp-donut">${donut(P.all, P.total, 230)}</div>
       <div class="cp-list">${P.all.map(r => `<button class="row ck-row" data-ck="${r.key}"><span class="dot" style="background:${r.color}"></span><span class="n">${esc(r.name)}</span>
         <span class="cp-pct">${Math.round(r.v / (P.total || 1) * 100)}%</span><b class="num">${eur(r.v).replace(",00", "")}</b><i class="chev">›</i></button>`).join("")}</div></div>
@@ -1133,7 +1180,7 @@ function openTx(t, preset) {
   let kind = x.kind, cat = x.category_id || null, catTouched = edit && !!cat;
   const sheet = document.createElement("div"); sheet.className = "sheet"; sheet.id = "sheet";
   sheet.innerHTML = `
-    <div class="sheet-head"><button class="btn link" id="xc">Annulla</button><h2>${edit ? "Movimento" : "Nuova spesa"}</h2><span style="width:60px"></span></div>
+    <div class="sheet-head"><button class="btn link" id="xc">‹ Indietro</button><h2>${edit ? "Movimento" : "Nuova spesa"}</h2><span style="width:60px"></span></div>
     ${!edit ? `<button class="scan" id="scan"><svg viewBox="0 0 24 24">${ICON.cam}</svg>Scansiona lo scontrino</button>
       <input type="file" accept="image/*" capture="environment" id="scanf" hidden>
       <button class="pd-link" id="xpend">Pagato con <b>PayPal, Satispay o Amazon</b>? Segnalo da abbinare ›</button>` : ""}
@@ -1157,7 +1204,7 @@ function openTx(t, preset) {
     ${edit && x.updated_by ? `<p class="hint">Ultima modifica di ${esc(x.updated_by)}</p>` : ""}
     <p class="err" id="xe"></p>
     ${edit && canEdit() ? `<button class="btn danger wide" id="xdel" style="margin-top:8px">Elimina movimento</button>` : ""}
-    <div class="save-bar">${canEdit() ? `<button class="btn primary wide" id="xsave">${edit ? "Salva" : "Aggiungi"}</button>` : `<button class="btn wide" id="xclose">Chiudi</button>`}</div>`;
+    ${canEdit() ? `<div class="save-bar"><button class="btn primary wide" id="xsave">${edit ? "Salva" : "Aggiungi"}</button></div>` : ""}`;
   document.body.appendChild(sheet);
   document.body.style.overflow = "hidden";
   const close = () => { sheet.remove(); document.body.style.overflow = ""; };
@@ -1445,7 +1492,7 @@ const goSub = (back, fn) => { sheetBack = back; fn(); };
 function openSheet(title, body, onSave, { saveLabel = "Salva", del, hub = false } = {}) {
   const back = hub ? null : sheetBack || (S.kmMode ? (S.hubFn || openKmHub) : null); sheetBack = null;
   const sheet = document.createElement("div"); sheet.className = "sheet"; sheet.id = "sheet";
-  sheet.innerHTML = `<div class="sheet-head"><button class="btn link" id="sx">${hub ? "‹ Riepilogo" : back ? "‹ Indietro" : "Chiudi"}</button><h2>${esc(title)}</h2><span style="width:60px"></span></div>
+  sheet.innerHTML = `<div class="sheet-head"><button class="btn link" id="sx">‹ Indietro</button><h2>${esc(title)}</h2><span style="width:60px"></span></div>
     ${body}<p class="err" id="se"></p>
     ${del && canEdit() ? `<button class="btn danger wide" id="sdel" style="margin-top:8px">${esc(del.label)}</button>` : ""}
     ${onSave && canEdit() ? `<div class="save-bar"><button class="btn primary wide" id="ss">${esc(saveLabel)}</button></div>` : ""}`;
