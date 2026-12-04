@@ -113,17 +113,18 @@ function openMore() {
   requestAnimationFrame(() => { bg.classList.add("on"); pop.classList.add("on"); });
   $("#morebtn").classList.add("open");
   bg.onclick = closeMore;
-  const act = { work: () => openKmHub(), meds: () => medsGate(() => openMedsHub()), bill: () => billingGet() ? openBilling() : openBillingEdit(),
+  const act = { work: () => { S.fromMenu = true; openKmHub(); }, meds: () => { S.fromMenu = true; medsGate(() => openMedsHub()); }, bill: () => billingGet() ? openBilling() : openBillingEdit(),
     scan: () => { openTx(); const f = $("#scanf"); if (f) f.click(); } };
   const bind = () => $$("[data-mk]", pop).forEach(b => b.onclick = () => {
     if (b.dataset.mk === "fam") return famMenu();
     if (b.dataset.mk === "back") { pop.innerHTML = tilesHtml; return bind(); }
-    if (b.dataset.mk === "close") return closeMore();
+    if (b.dataset.mk === "close") { if (pop.dataset.sub) { delete pop.dataset.sub; pop.innerHTML = tilesHtml; return bind(); } return closeMore(); }
     closeMore(true); act[b.dataset.mk]();
   });
   const tilesHtml = pop.innerHTML;
   // Famiglia: seconda barra nello stesso riquadro, con le persone e la pagina completa
   const famMenu = () => {
+    pop.dataset.sub = "fam";
     pop.innerHTML = `<div class="mp-head"><h3>Famiglia</h3><button class="wk-x" data-mk="close" aria-label="Chiudi">✕</button></div>
       ${people().map(p => `<button data-pp="${p.id}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.fam}</svg><b>${esc(p.name)}</b><em>${esc(p.role || "")}</em></button>`).join("")}
       <button class="mp-wide" data-pg="1"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.list}</svg><b>Tutta la famiglia</b><em>documenti, visite, paghetta, 730</em></button>`;
@@ -132,6 +133,11 @@ function openMore() {
     $("[data-pg]", pop).onclick = () => { closeMore(true); S.view = "famiglia"; render(); window.scrollTo(0, 0); };
   };
   bind();
+}
+// ✕ di un pannello aperto dal Menu: si torna al Menu (fuori dal pannello invece si chiude tutto)
+function toMenu(shut, closeAll) {
+  if (!S.fromMenu) return closeAll();
+  S.fromMenu = false; S.kmMode = false; S.hubFn = null; shut(); render(); openMore();
 }
 function closeMore(now) {
   const bg = document.querySelector(".more-bg"), pop = document.querySelector(".more-pop"); if (!pop) return;
@@ -488,10 +494,10 @@ function openKmHub() {
   if (reuse) sheet.classList.add("on", "back");    // tornando da una schermata: il menu torna piccolo, senza nuova entrata
   requestAnimationFrame(() => { bg.classList.add("on"); sheet.classList.add("on"); });
   const shut = () => { sheet.remove(); bg.remove(); document.body.style.overflow = ""; };
-  const closeAll = () => { S.kmMode = false; bg.classList.remove("on"); sheet.classList.remove("on"); setTimeout(() => { shut(); render(); }, 260); };
+  const closeAll = () => { S.kmMode = false; S.fromMenu = false; bg.classList.remove("on"); sheet.classList.remove("on"); setTimeout(() => { shut(); render(); }, 260); };
   const go = fn => () => { sheet.remove(); fn(); setTimeout(() => { if (!document.querySelector(".sheet")) { bg.remove(); document.body.style.overflow = ""; } }, 50); };
   const back = null;   // il ritorno al menu lo fa «‹ Indietro» (S.kmMode)
-  $("#kh-x", sheet).onclick = closeAll; bg.onclick = closeAll;
+  $("#kh-x", sheet).onclick = () => toMenu(shut, closeAll); bg.onclick = closeAll;
   // trascinando verso destra si chiude
   let x0 = null, y0 = null;
   sheet.addEventListener("touchstart", e => { x0 = e.touches[0].clientX; y0 = sheet.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
@@ -563,9 +569,9 @@ async function openMedsHub() {
   if (reuse) sheet.classList.add("on", "back");
   requestAnimationFrame(() => { bg.classList.add("on"); sheet.classList.add("on"); });
   const shut = () => { sheet.remove(); bg.remove(); document.body.style.overflow = ""; };
-  const closeAll = () => { S.kmMode = false; S.hubFn = null; bg.classList.remove("on"); sheet.classList.remove("on"); setTimeout(() => { shut(); render(); }, 260); };
+  const closeAll = () => { S.kmMode = false; S.fromMenu = false; S.hubFn = null; bg.classList.remove("on"); sheet.classList.remove("on"); setTimeout(() => { shut(); render(); }, 260); };
   const go = fn => () => { sheet.remove(); fn(); setTimeout(() => { if (!document.querySelector(".sheet")) { bg.remove(); document.body.style.overflow = ""; } }, 50); };
-  $("#mh-x", sheet).onclick = closeAll; bg.onclick = closeAll;
+  $("#mh-x", sheet).onclick = () => toMenu(shut, closeAll); bg.onclick = closeAll;
   let y0 = null;
   sheet.addEventListener("touchstart", e => { y0 = sheet.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
   sheet.addEventListener("touchend", e => { if (y0 != null && e.changedTouches[0].clientY - y0 > 80) closeAll(); y0 = null; }, { passive: true });
