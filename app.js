@@ -1353,7 +1353,7 @@ function viewSpesa() {
     ${soon.length ? `<div class="card"><h2>In arrivo</h2>${soon.map(({ p, left }) => `<div class="row"><span class="n">${esc(p.name)}<br>
       <span class="muted" style="font-size:12px">ogni ${st[p.id].interval} gg · ${left <= 0 ? "dovrebbe essere finito" : left === 1 ? "domani" : "tra " + left + " giorni"}</span></span>
       ${canEdit() ? `<button class="btn" data-now="${p.id}" style="padding:6px 14px">+</button>` : ""}</div>`).join("")}</div>` : ""}
-    <div class="shop-more"><button class="scan" id="sh-hist">Storico spesa</button><button class="scan" id="sh-cmp">Confronto prezzi ${SHOP_STORES.join(" / ")}</button></div>`;
+    <div class="shop-more">${canEdit() ? `<button class="scan sh-rc" id="sh-rc"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.receipt}</svg>Leggi uno scontrino: aggiorna i prezzi</button>` : ""}<button class="scan" id="sh-hist">Storico spesa</button><button class="scan" id="sh-cmp">Confronto prezzi ${SHOP_STORES.join(" / ")}</button></div>`;
   if ($("#sh-wake")) $("#sh-wake").onchange = e => { try { localStorage.setItem("finanze-wake", e.target.checked ? "1" : "0"); } catch (x) { } keepAwake(); };
   if ($("#sa")) $("#sa").onsubmit = async e => {
     e.preventDefault(); const v = $("#sa-n").value; if (!v.trim()) return;
@@ -1372,6 +1372,7 @@ function viewSpesa() {
     toast(`Spesa chiusa: ${n} ${n === 1 ? "prodotto" : "prodotti"} nello storico`);
   };
   $("#sh-hist").onclick = openShopHistory;
+  if ($("#sh-rc")) $("#sh-rc").onclick = () => openReceipt();
   $("#sh-cmp").onclick = openShopCompare;
 }
 
@@ -1426,6 +1427,62 @@ function openShopHistory() {
     : `<div class="empty">Ancora niente: lo storico si riempie quando spunti i prodotti al supermercato.</div>`);
 }
 
+/* ---------- scontrino Alì / Famila -> prezzi del catalogo ---------- */
+function openReceipt() {
+  const { sheet } = openSheet("Leggi lo scontrino", `
+    <label class="rc-pick"><input type="file" accept="image/*" id="rc-file" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true">${ICON.receipt}</svg><b>Foto dello scontrino</b><span>Scattala ora o sceglila dalle foto</span></label>
+    <ul class="rc-tips"><li>Scontrino <b>steso</b> su un piano, foto <b>dall'alto</b>, tutto dentro.</li><li>Buona luce, senza ombre del telefono.</li><li>Se è lungo, va bene anche in due foto: leggi prima una e poi l'altra.</li></ul>
+    <p class="err" id="rc-st" style="color:var(--muted)"></p>
+    <details class="rc-paste"><summary>Oppure incolla il testo</summary>
+      <p class="hint">Apri la foto nell'app Foto, tieni premuto sul testo, «Seleziona tutto» e «Copia», poi incolla qui. È il lettore dell'iPhone, a volte più preciso.</p>
+      <textarea id="rc-txt" rows="6" placeholder="Incolla qui il testo dello scontrino"></textarea>
+      <button class="btn primary wide" id="rc-go" style="margin-top:8px">Leggi il testo</button></details>`);
+  const st = $("#rc-st", sheet);
+  $("#rc-file", sheet).onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try { const r = await SCONTRINO.readItems(f, m => st.textContent = m, todayIso()); sheet.remove(); document.body.style.overflow = ""; openReceiptReview(r); }
+    catch (err) { st.textContent = err.message || "Non sono riuscito a leggere la foto"; }
+  };
+  $("#rc-go", sheet).onclick = () => { const t = $("#rc-txt", sheet).value; if (!t.trim()) return; sheet.remove(); document.body.style.overflow = ""; openReceiptReview(SCONTRINO.items(t, todayIso())); };
+}
+function openReceiptReview(r) {
+  const prods = products().slice().sort((a, b) => a.name.localeCompare(b.name));
+  const lines = r.items.map(x => ({ ...x, pid: x.bag ? "skip" : rcSuggest(x.name) || "new", newName: rcNiceName(x.name) }));
+  const opts = l => `<option value="skip" ${l.pid === "skip" ? "selected" : ""}>— Salta —</option><option value="new" ${l.pid === "new" ? "selected" : ""}>+ Nuovo prodotto</option>
+    ${prods.map(p => `<option value="${p.id}" ${l.pid === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}`;
+  const sumOf = () => Math.round(lines.reduce((t, l) => t + (l.paid || 0), 0) * 100) / 100;
+  const { sheet } = openSheet("Prezzi dallo scontrino", `
+    <div class="card rc-head">
+      <div class="seg" id="rc-store">${SHOP_STORES.map(x => `<button type="button" data-st="${esc(x)}" class="${r.store === x ? "on" : ""}">${esc(x)}</button>`).join("")}</div>
+      <label class="f"><span>Data</span><input type="date" id="rc-day" value="${r.day || todayIso()}"></label>
+      <div class="rc-tot" id="rc-tot"></div></div>
+    ${lines.length ? lines.map((l, i) => `<div class="card rc-row ${l.pid === "skip" ? "off" : ""}" data-i="${i}">
+      <div class="rc-top"><span class="rc-raw">${esc(l.name)}</span>
+        <input type="text" inputmode="decimal" class="rc-pr" data-pr="${i}" value="${l.price != null ? l.price.toFixed(2).replace(".", ",") : ""}" placeholder="€"></div>
+      ${l.qty > 1 ? `<div class="rc-note">${l.qty} pezzi da ${eur(l.unit)}</div>` : ""}${l.discount ? `<div class="rc-note promo">In promozione: −${eur(l.discount)} · pagato ${eur(l.unitPaid)} al pezzo</div>` : ""}
+      ${l.weight ? `<div class="rc-note">A peso: il prezzo non entra nel confronto</div>` : ""}${l.missing ? `<div class="rc-note warn">Prezzo non letto: scrivilo tu</div>` : ""}${l.fixedFrom ? `<div class="rc-note warn">Letto ${eur(l.fixedFrom)}, corretto in ${eur(l.price)} perché tornasse il totale: controlla</div>` : ""}
+      <select data-sel="${i}">${opts(l)}</select>
+      <input type="text" class="rc-new" data-nn="${i}" value="${esc(l.newName)}" ${l.pid === "new" ? "" : "hidden"} placeholder="Nome del prodotto nuovo"></div>`).join("")
+      : `<div class="empty">Non ho trovato righe con un prezzo. Riprova con una foto più dritta e con più luce, oppure incolla il testo.</div>`}
+    <p class="hint">Scegli il prodotto giusto una volta: dalla prossima spesa lo riconosco da solo. Le buste le salto.</p>`,
+    async () => {
+      const store = ($("#rc-store .on", sheet) || {}).dataset?.st, day = $("#rc-day", sheet).value;
+      const res = await saveReceipt(store, day, lines);
+      return `Scontrino salvato: ${res.np} prezzi aggiornati`;
+    }, { saveLabel: "Salva i prezzi" });
+  const tot = () => { const s0 = sumOf(); $("#rc-tot", sheet).innerHTML = r.total != null
+    ? (Math.abs(s0 - r.total) < 0.02 ? `<span class="ok">✓ Totale ${eur(r.total)}: tutte le righe lette</span>` : `<span class="warn">Totale ${eur(r.total)}, righe lette ${eur(s0)}: controlla i prezzi qui sotto</span>`)
+    : `<span class="muted">Righe lette: ${eur(s0)}</span>`; };
+  tot();
+  $$("#rc-store [data-st]", sheet).forEach(b => b.onclick = () => $$("#rc-store button", sheet).forEach(x => x.classList.toggle("on", x === b)));
+  $$("[data-sel]", sheet).forEach(el => el.onchange = () => { const l = lines[+el.dataset.sel]; l.pid = el.value;
+    el.closest(".rc-row").classList.toggle("off", l.pid === "skip"); $(`[data-nn="${el.dataset.sel}"]`, sheet).hidden = l.pid !== "new"; });
+  $$("[data-nn]", sheet).forEach(el => el.oninput = () => lines[+el.dataset.nn].newName = el.value);
+  $$("[data-pr]", sheet).forEach(el => el.onchange = () => { const l = lines[+el.dataset.pr], v = Number(el.value.replace(",", "."));
+    if (v > 0) { l.price = v; l.unit = Math.round(v / (l.qty || 1) * 100) / 100; l.paid = Math.round((v - (l.discount || 0)) * 100) / 100; l.unitPaid = Math.round(l.paid / (l.qty || 1) * 100) / 100; l.missing = false; } tot(); });
+}
+
 function openShopCompare() {
   const c = shopCompare(), [A, B] = SHOP_STORES, eu = v => eur(v);
   const { sheet } = openSheet(`${A} o ${B}?`, `
@@ -1433,7 +1490,7 @@ function openShopCompare() {
       <div><span>${esc(B)}</span><b class="num">${eu(c.totB)}</b><small>${c.winsB} più convenienti</small></div></div>
       <p class="hint" style="margin-top:-6px">Totale degli stessi ${c.both.length} prodotti con il prezzo in tutti e due. ${c.totA === c.totB ? "Pari." : `Conviene <b>${esc(c.totA < c.totB ? A : B)}</b> di ${eu(Math.abs(c.totA - c.totB))}.`}</p>
       <div class="card shop-card">${c.both.map(r => `<div class="cmp-row" data-pe="${r.p.id}"><span class="n">${esc(r.p.name)}</span>
-        <span class="num ${r.diff < 0 ? "win" : ""}">${eu(r.a.p)}</span><span class="num ${r.diff > 0 ? "win" : ""}">${eu(r.b.p)}</span></div>`).join("")}</div>`
+        <span class="num ${r.diff < 0 ? "win" : ""}">${eu(r.a.p)}${promoOf(r.a) ? `<i class="cmp-promo">promo ${eu(promoOf(r.a).p)}</i>` : ""}</span><span class="num ${r.diff > 0 ? "win" : ""}">${eu(r.b.p)}${promoOf(r.b) ? `<i class="cmp-promo">promo ${eu(promoOf(r.b).p)}</i>` : ""}</span></div>`).join("")}</div>`
       : `<div class="empty">Per il confronto servono i prezzi dello stesso prodotto in tutti e due i supermercati. Mettili dal catalogo con ✎.</div>`}
     ${c.one.length ? `<div class="shop-dep">Manca un prezzo</div><div class="card shop-card">${c.one.map(r => `<div class="cmp-row" data-pe="${r.p.id}"><span class="n">${esc(r.p.name)}</span>
       <span class="num">${r.a ? eu(r.a.p) : "—"}</span><span class="num">${r.b ? eu(r.b.p) : "—"}</span></div>`).join("")}</div>` : ""}`);

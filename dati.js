@@ -925,6 +925,59 @@ function deleteProduct(id) {
   shopItems().filter(i => i.product_id === id && !i.checked_at).forEach(i => write("shop_list", { id: i.id, deleted_at: nowIso() }));
   const pr = shopPrices(); if (pr[id]) { delete pr[id]; write("app_settings", { key: "shop_prices", value: JSON.stringify(pr) }); }
 }
+/* ---------- scontrino -> prezzi: abbinamento delle righe ai prodotti del catalogo ---------- */
+const shopAliases = () => jsonSetting("shop_aliases");   // {nome sullo scontrino (normalizzato): id prodotto | "skip"}
+const rcKey = n => norm(n).replace(/[^a-z0-9]+/g, " ").trim();
+const rcTokens = n => norm(n).replace(/\d+/g, " ").split(/[^a-z]+/).filter(t => t.length >= 3);
+function rcSuggest(name) {   // il prodotto del catalogo più simile al nome abbreviato dello scontrino
+  const al = shopAliases()[rcKey(name)]; if (al) return al;
+  const rt = rcTokens(name); let best = null, bs = 0;
+  for (const p of products()) {
+    const pt = rcTokens(p.name); if (!pt.length) continue;
+    const hit = pt.filter(t => rt.some(r => r.startsWith(t.slice(0, Math.min(4, t.length))) || t.startsWith(r)));
+    const sc = hit.length / pt.length + (hit.some(t => t.length >= 4) ? 0.01 : -1);
+    if (sc > bs) { bs = sc; best = p.id; }
+  }
+  return bs >= 0.6 ? best : null;
+}
+function rcNiceName(name) {   // «YOG.BIANCO SETA PESC» -> «Yog bianco seta pesc» (lo correggi tu se vuoi)
+  const t = String(name).replace(/[._/]+/g, " ").replace(/\b(?:gr?|ml|cl|lt|kg)\s?\.?\s?\d+\b|\b\d+\s?(?:gr?|ml|cl|lt|kg)\b|\bx\s?\d+\b|\b[a-z]?\d+x\d+\b|\bbt\b|\s+\d+\b/gi, " ").replace(/\s+/g, " ").trim().toLowerCase();
+  return t ? t[0].toUpperCase() + t.slice(1) : String(name);
+}
+async function rcProduct(label) {   // prodotto nuovo dal catalogo (stesso id che userebbe il Mac), senza metterlo in lista
+  label = String(label || "").trim().replace(/\s+/g, " "); if (!label) throw new Error("Scrivi il nome del prodotto nuovo");
+  const ex = products().find(x => shopKey(x.name) === shopKey(label)); if (ex) return ex;
+  label = label[0].toUpperCase() + label.slice(1);
+  const id = await uuid5([DB.hh, "prod", shopKey(label)].join(":"));
+  return write("shop_products", { id, name: label, department: guessDepartment(label), auto: 1,
+    sort_order: Math.max(0, ...rows("shop_products").map(x => x.sort_order || 0)) + 1, deleted_at: null });
+}
+// salva lo scontrino: prezzi (pieno e in promo), nomi imparati, acquisti del giorno e supermercato
+async function saveReceipt(store, day, lines) {
+  guard(); if (!SHOP_STORES.includes(store)) throw new Error("Scegli il supermercato");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day || "")) throw new Error("Data non valida");
+  const pr = shopPrices(), al = shopAliases(), bought = new Set(rows("shop_purchases").filter(b => b.bought_on === day).map(b => b.product_id));
+  let n = 0, np = 0;
+  for (const l of lines) {
+    if (l.pid === "skip") { al[rcKey(l.name)] = "skip"; continue; }
+    if (!l.pid) continue;
+    const prod = l.pid === "new" ? await rcProduct(l.newName) : DB.t.shop_products[l.pid]; if (!prod) continue;
+    al[rcKey(l.name)] = prod.id; n++;
+    if (!bought.has(prod.id)) { write("shop_purchases", { id: uuid4(), product_id: prod.id, bought_on: day, deleted_at: null }); bought.add(prod.id); }
+    if (l.weight || !(l.unit > 0)) continue;   // a peso: il prezzo della riga non è confrontabile
+    const cur = (pr[prod.id] = pr[prod.id] || {}), x = cur[store] || {};
+    if (x.d && x.d > day) continue;   // c'è già un prezzo più recente
+    x.p = Math.round(l.unit * 100) / 100; x.d = day;
+    if (l.discount > 0 && l.unitPaid > 0) x.promo = { p: Math.round(l.unitPaid * 100) / 100, d: day }; else if (x.promo && x.promo.d <= day) delete x.promo;
+    cur[store] = x; np++;
+  }
+  write("app_settings", { key: "shop_prices", value: JSON.stringify(pr) });
+  write("app_settings", { key: "shop_aliases", value: JSON.stringify(al) });
+  const sd = shopStoreDays(); sd[day] = store; write("app_settings", { key: "shop_store_days", value: JSON.stringify(sd) });
+  return { n, np };
+}
+const promoOf = x => x && x.promo && (Date.now() - new Date(x.promo.d + "T12:00:00")) / 864e5 <= 21 ? x.promo : null;   // promo delle ultime 3 settimane
+
 function shopCompare() {   // confronto Alì / Famila sui prodotti con il prezzo in tutti e due
   const pr = shopPrices(), [A, B] = SHOP_STORES, both = [], one = [];
   for (const p of products()) {

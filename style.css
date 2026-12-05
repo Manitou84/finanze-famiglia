@@ -648,3 +648,17 @@ body:has(.sheet.drawer.on:not(.sub)) .drawer-bg, .more-bg { bottom: var(--tb-h, 
   background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
 /* stesso sfondo per tutti i pannelli a comparsa: pagina sotto scurita e sfocata */
 .more-bg, .drawer-bg { background: rgba(15, 27, 51, .28) !important; -webkit-backdrop-filter: blur(8px) !important; backdrop-filter: blur(8px) !important; }
+/* scontrino -> prezzi */
+.shop-more .sh-rc { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 8px; } .shop-more .sh-rc svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.rc-pick { display: grid; justify-items: center; gap: 4px; padding: 26px 16px; border: 2px dashed var(--line); border-radius: 20px; background: var(--card); text-align: center; cursor: pointer; }
+.rc-pick svg { width: 34px; height: 34px; fill: none; stroke: var(--move, #1B4FD8); stroke-width: 1.6; } .rc-pick b { font-size: 17px; } .rc-pick span { font-size: 13px; color: var(--muted); }
+.rc-tips { margin: 12px 4px; padding-left: 18px; font-size: 13.5px; color: var(--muted); } .rc-tips li { margin: 3px 0; }
+.rc-paste { margin-top: 10px; } .rc-paste summary { font-weight: 600; color: var(--accent, #1B4FD8); padding: 6px 0; } .rc-paste textarea { width: 100%; box-sizing: border-box; }
+.rc-head { display: grid; gap: 10px; } .rc-head .seg { margin: 0; } .rc-head .f { margin: 0; }
+.rc-tot { font-size: 13.5px; } .rc-tot .ok { color: #0E8A6A; font-weight: 600; } .rc-tot .warn { color: #A76A00; font-weight: 600; }
+.rc-row { padding: 10px 12px; margin-bottom: 8px; } .rc-row.off { opacity: .55; }
+.rc-top { display: flex; align-items: center; gap: 8px; } .rc-raw { flex: 1; min-width: 0; font-family: ui-monospace, Menlo, monospace; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rc-pr { width: 78px !important; text-align: right; padding: 6px 8px !important; font-size: 15px; }
+.rc-row select, .rc-row .rc-new { margin-top: 8px; width: 100%; box-sizing: border-box; }
+.rc-note { font-size: 12.5px; color: var(--muted); margin-top: 4px; } .rc-note.promo { color: #B4232A; font-weight: 600; } .rc-note.warn { color: #A76A00; font-weight: 600; }
+.cmp-promo { display: block; font-style: normal; font-size: 10.5px; font-weight: 700; color: #B4232A; }
