@@ -1560,12 +1560,41 @@ function uploadReminders() {
   const EL = ["Energia elettrica", "Energia elettrica e gas", "Luce", "Luce e gas"];
   const ends = get("bill_docs", []).filter(d => d && EL.includes(d.type)).map(d => d.to || (d.month ? d.month + "-28" : null) || d.issued).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x || "")).sort();
   const lim = new Date(t + "T12:00:00"); lim.setMonth(lim.getMonth() - 3); const limIso = isoDate(lim);
-  if (!ends.length) out.push({ lv: "30", text: "Carica le bollette della luce (PDF) sul Mac: non ce n'è ancora nessuna" });
+  if (!ends.length) out.push({ lv: "30", text: "Carica le bollette della luce (PDF): non ce n'è ancora nessuna (Menu › Bollette)" });
   else if (ends[ends.length - 1] < limIso) { const e = new Date(ends[ends.length - 1] + "T12:00:00");
-    out.push({ lv: "30", text: `Carica le bollette della luce sul Mac: l'ultima caricata arriva a ${MESI_R[e.getMonth()]} ${e.getFullYear()}` }); }
+    out.push({ lv: "30", text: `Carica le bollette della luce (Menu › Bollette): l'ultima caricata arriva a ${MESI_R[e.getMonth()]} ${e.getFullYear()}` }); }
   return out;
 }
 
+
+/* ---------- bollette in PDF caricate dal telefono (stesso posto e stesse regole del Mac: app_settings «bill_docs», «bill_offers») ---------- */
+function billDocs() { const r = DB.t.app_settings[DB.hh + "|bill_docs"]; try { const v = JSON.parse(r && r.value || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+function billMatch(b) {   // l'addebito in banca: stesso importo, tra 20 giorni prima e 15 dopo la scadenza
+  if (!b.total) return null; const ref = b.due || b.issued || b.to || todayIso();
+  const lo = addDays(ref, -20), hi = addDays(ref, 15), dd = x => Math.abs(new Date(x + "T12:00:00") - new Date(ref + "T12:00:00"));
+  const c = rows("transactions").filter(t => t.kind === "spesa" && Math.abs(t.amount - b.total) < 0.011 && t.occurred_on >= lo && t.occurred_on <= hi).sort((a, c2) => dd(a.occurred_on) - dd(c2.occurred_on));
+  return c.length ? c[0].id : null;
+}
+function saveBill(b) {
+  guard(); const docs = Object.fromEntries(billDocs().map(d => [d.id, d])), isNew = !docs[b.id];
+  b.tx_id = billMatch(b); docs[b.id] = Object.assign({}, docs[b.id] || {}, b);
+  write("app_settings", { key: "bill_docs", value: JSON.stringify(Object.values(docs).sort((x, y) => (x.to || x.month || "").localeCompare(y.to || y.month || ""))) });
+  if (b.offer_end) {   // la scadenza dell'offerta aggiorna quella di Bollette (avviso 45 giorni prima, sul Mac)
+    const all = billDocs(), last = all.filter(d => d.type === b.type).sort((x, y) => (x.to || "").localeCompare(y.to || "")).pop();
+    if (last && last.id === b.id) { const offers = jsonSetting("bill_offers"), o = offers[b.type] || {};
+      if ((o.end_date || "") !== b.offer_end) { offers[b.type] = { supplier: b.supplier || o.supplier || "", end_date: b.offer_end,
+        notes: (b.offer || "") + (b.price ? ` · ${String(b.price).replace(".", ",")} €/${b.unit}` : "") }; write("app_settings", { key: "bill_offers", value: JSON.stringify(offers) }); } }
+  }
+  return { isNew };
+}
+function billView() {
+  const t = todayIso();
+  return billDocs().map(d => { const x = { ...d }; if (x.type === "Luce") x.type = "Energia elettrica";
+    const tx = x.tx_id ? DB.t.transactions[x.tx_id] : null, txm = tx && !tx.deleted_at ? tx : (x.tx_id = billMatch(x)) && DB.t.transactions[x.tx_id];
+    x.paid_on = txm ? txm.occurred_on : null; x.state = x.paid_on ? "pagata" : ((x.due || "9999") >= t ? "da pagare" : "non trovata");
+    if (x.units && x.energy_total) x.per_unit = Math.round(x.energy_total / x.units * 1000) / 1000; return x; })
+    .sort((a, b) => (b.to || b.month || "").localeCompare(a.to || a.month || ""));
+}
 
 /* ---------- pastiglie (stesse regole e stessa cifratura del Mac: api_pastiglie.py) ----------
    Solo per chi tiene i km (Alberto). I dati vanno su Supabase CIFRATI con una password solo sua:

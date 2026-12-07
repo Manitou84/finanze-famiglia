@@ -21,6 +21,7 @@ const ICON = {
   home: '<path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
   list: '<path d="M5 7h14M5 12h14M5 17h9"/>',
   cal: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+  bolt: '<path d="M13 3L5 13.5h6L10 21l8-10.5h-6L13 3z"/>',
   grid: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/>',
   more: '<circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/>',
   fam: '<circle cx="8" cy="8" r="2.6"/><circle cx="16" cy="8" r="2.6"/><path d="M3.5 19c0-3 2-5 4.5-5s4.5 2 4.5 5M11.5 19c0-3 2-5 4.5-5s4.5 2 4.5 5"/>',
@@ -106,6 +107,7 @@ function openMore() {
   else if (canEdit()) tiles.push(["scan", ICON.receipt, "Scontrino"]);
   tiles.push(["fam", ICON.fam, "Famiglia"]);
   if (canEdit() && (medsOwner() || kmMine())) tiles.push(["meds", ICON.pill, "Pastiglie"]);
+  tiles.push(["bolle", ICON.bolt, "Bollette"]);
   const bg = document.createElement("div"); bg.className = "more-bg";
   const pop = document.createElement("div"); pop.className = "more-pop"; pop.setAttribute("role", "menu");
   pop.innerHTML = `<div class="mp-head"><h3>Menu</h3><button class="wk-x" data-mk="close" aria-label="Chiudi">✕</button></div>` + tiles.map(([k, ic, l, sub, todo]) => `<button role="menuitem" data-mk="${k}" class="${todo ? "todo" : ""}"><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg><b>${l}</b>${sub ? `<em>${esc(sub)}</em>` : ""}</button>`).join("");
@@ -114,7 +116,7 @@ function openMore() {
   $("#morebtn").classList.add("open");
   bg.onclick = closeMore;
   const act = { work: () => { S.fromMenu = true; openKmHub(); }, meds: () => { S.fromMenu = true; medsGate(() => openMedsHub()); }, bill: () => billingGet() ? openBilling() : openBillingEdit(),
-    scan: () => { openTx(); const f = $("#scanf"); if (f) f.click(); } };
+    scan: () => { openTx(); const f = $("#scanf"); if (f) f.click(); }, bolle: () => openBills() };
   const bind = () => $$("[data-mk]", pop).forEach(b => b.onclick = () => {
     if (b.dataset.mk === "fam") return famMenu();
     if (b.dataset.mk === "back") { pop.innerHTML = tilesHtml; return bind(); }
@@ -1425,6 +1427,35 @@ function openShopHistory() {
       <span class="muted">${x.store ? esc(x.store) + " · " : ""}${x.items.length} ${x.items.length === 1 ? "prodotto" : "prodotti"}</span></summary>
       <ul>${x.items.map(n => `<li>${esc(n)}</li>`).join("")}</ul></details>`).join("")
     : `<div class="empty">Ancora niente: lo storico si riempie quando spunti i prodotti al supermercato.</div>`);
+}
+
+/* ---------- Bollette della luce: PDF letto sul telefono, restano solo i numeri ---------- */
+function openBills() {
+  const docs = billView(), el = docs.filter(d => d.type === "Energia elettrica"), last = el[0];
+  const MS = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"], mlab = m => m ? `${MS[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}` : "";
+  const stTag = d => `<span class="bl-st ${d.state === "pagata" ? "ok" : d.state === "da pagare" ? "due" : "ko"}">${d.state === "pagata" ? "pagata il " + shortDate(d.paid_on) : d.state === "da pagare" ? "da pagare" + (d.due ? " entro il " + shortDate(d.due) : "") : "addebito non trovato"}</span>`;
+  const maxU = Math.max(1, ...el.slice(0, 12).map(d => d.units || 0));
+  const { sheet } = openSheet("Bollette luce", `
+    ${canEdit() ? `<label class="rc-pick bl-pick"><input type="file" accept="application/pdf,.pdf" id="bl-file" hidden multiple>
+      <svg viewBox="0 0 24 24" aria-hidden="true">${ICON.bolt}</svg><b>Carica bolletta (PDF)</b><span>Dall'app File. Se arriva per email: Condividi › Salva in File</span></label>
+      <p class="err" id="bl-st" style="color:var(--muted)"></p>` : ""}
+    ${last ? `<div class="card bl-last"><div class="bl-h"><b>${esc(last.supplier || "Luce")} · ${mlab(last.month)}</b>${stTag(last)}</div>
+      <div class="bl-big num">${eur(last.total)}</div>
+      <div class="bl-kv">${last.units ? `<div><span>Consumo</span><b>${String(last.units).replace(".", ",")} kWh</b></div>` : ""}${last.per_unit ? `<div><span>Costo energia</span><b>${String(last.per_unit).replace(".", ",")} €/kWh</b></div>` : ""}
+        ${last.from ? `<div><span>Periodo</span><b>${shortDate(last.from)} – ${shortDate(last.to)}</b></div>` : ""}${last.f1 != null ? `<div><span>Fasce F1/F2/F3</span><b>${last.f1} · ${last.f2} · ${last.f3} kWh</b></div>` : ""}
+        ${last.offer_end ? `<div><span>Offerta</span><b>${esc(last.offer || "")} fino al ${shortDate(last.offer_end)}</b></div>` : ""}${last.price ? `<div><span>Prezzo offerta</span><b>${String(last.price).replace(".", ",")} €/kWh</b></div>` : ""}</div></div>
+    <div class="shop-dep">Bollette caricate</div><div class="card shop-card">${el.map(d => `<div class="bl-row"><span class="bl-m">${mlab(d.month)}</span>
+      <span class="bl-bar"><i style="width:${Math.round((d.units || 0) / maxU * 100)}%"></i></span><span class="bl-u">${d.units ? Math.round(d.units) + " kWh" : ""}</span><b class="num">${eur(d.total)}</b>
+      <span class="bl-dot ${d.state === "pagata" ? "ok" : d.state === "da pagare" ? "due" : "ko"}" title="${d.state}"></span></div>`).join("")}</div>`
+    : `<div class="empty">Nessuna bolletta ancora. Carica il PDF della bolletta Octopus: tengo solo i numeri (periodo, consumi, totale, scadenza), non nome, indirizzo o POD.</div>`}
+    <p class="hint">Il PDF viene letto sul telefono e poi scartato. Se il totale è addebitato in banca entro 20 giorni prima o 15 dopo la scadenza, la segno come pagata.</p>`);
+  const inp = $("#bl-file", sheet);
+  if (inp) inp.onchange = async e => {
+    const st = $("#bl-st", sheet), files = [...e.target.files]; let ok = 0, nw = 0; const errs = [];
+    for (const f of files) { try { st.textContent = `Leggo ${f.name}…`; const b = await BOLLETTE.read(f); const r = saveBill(b); ok++; if (r.isNew) nw++; } catch (err) { errs.push(`${f.name}: ${err.message}`); } }
+    if (ok) { toast(nw ? `${nw} ${nw === 1 ? "bolletta caricata" : "bollette caricate"}` : "Bolletta già caricata: aggiornata"); sheet.remove(); document.body.style.overflow = ""; openBills(); }
+    if (errs.length) { const s2 = $("#bl-st"); if (s2) s2.textContent = errs.join(" · "); else toast(errs[0]); }
+  };
 }
 
 /* ---------- scontrino Alì / Famila -> prezzi del catalogo ---------- */
