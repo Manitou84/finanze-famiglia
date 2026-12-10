@@ -1558,7 +1558,7 @@ function uploadReminders() {
   else { const days = Math.round((new Date(t + "T12:00:00") - new Date(last + "T12:00:00")) / 864e5);
     if (days > 15) out.push({ lv: days > 30 ? "15" : "30", text: `Carica i movimenti della banca sul Mac: l'ultima importazione è di ${days} giorni fa` }); }
   const EL = ["Energia elettrica", "Energia elettrica e gas", "Luce", "Luce e gas"];
-  const ends = get("bill_docs", []).filter(d => d && EL.includes(d.type)).map(d => d.to || (d.month ? d.month + "-28" : null) || d.issued).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x || "")).sort();
+  const ends = billDocs().filter(d => d && EL.includes(d.type)).map(d => d.to || (d.month ? d.month + "-28" : null) || d.issued).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x || "")).sort();
   const lim = new Date(t + "T12:00:00"); lim.setMonth(lim.getMonth() - 3); const limIso = isoDate(lim);
   if (!ends.length) out.push({ lv: "30", text: "Carica le bollette della luce (PDF): non ce n'è ancora nessuna (Menu › Bollette)" });
   else if (ends[ends.length - 1] < limIso) { const e = new Date(ends[ends.length - 1] + "T12:00:00");
@@ -1568,7 +1568,14 @@ function uploadReminders() {
 
 
 /* ---------- bollette in PDF caricate dal telefono (stesso posto e stesse regole del Mac: app_settings «bill_docs», «bill_offers») ---------- */
-function billDocs() { const r = DB.t.app_settings[DB.hh + "|bill_docs"]; try { const v = JSON.parse(r && r.value || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+// tutte le bollette: la lista vecchia «bill_docs» più una riga «bill_doc:<id>» per bolletta (queste vincono), come sul Mac.
+// Si scrive solo la riga della bolletta: iPhone e Mac non si sovrascrivono più a vicenda.
+function billDocs() {
+  const out = {}, pre = DB.hh + "|bill_doc:";
+  const r = DB.t.app_settings[DB.hh + "|bill_docs"]; try { const v = JSON.parse(r && r.value || "[]"); if (Array.isArray(v)) v.forEach(d => { if (d && d.id) out[d.id] = d; }); } catch (e) { /* lista illeggibile */ }
+  for (const [k, row] of Object.entries(DB.t.app_settings)) if (k.startsWith(pre)) { try { const d = JSON.parse(row.value || "null"); if (d && d.id) out[d.id] = d; } catch (e) { /* riga illeggibile */ } }
+  return Object.values(out).sort((x, y) => (x.to || x.month || x.issued || "").localeCompare(y.to || y.month || y.issued || ""));
+}
 function billMatch(b) {   // l'addebito in banca: stesso importo, tra 20 giorni prima e 15 dopo la scadenza
   if (!b.total) return null; const ref = b.due || b.issued || b.to || todayIso();
   const lo = addDays(ref, -20), hi = addDays(ref, 15), dd = x => Math.abs(new Date(x + "T12:00:00") - new Date(ref + "T12:00:00"));
@@ -1586,7 +1593,8 @@ function saveBill(b) {
   guard(); const docs = Object.fromEntries(billDocs().map(d => [d.id, d])), isNew = !docs[b.id];
   b.tx_id = billMatch(b);
   if (b.rate) { const old = Object.fromEntries(((docs[b.id] || {}).rate || []).map(r => [r.n, r.tx_id])); b.rate.forEach(r => r.tx_id = old[r.n] || null); billMatchRate(b); } docs[b.id] = Object.assign({}, docs[b.id] || {}, b);
-  write("app_settings", { key: "bill_docs", value: JSON.stringify(Object.values(docs).sort((x, y) => (x.to || x.month || "").localeCompare(y.to || y.month || ""))) });
+  const keep = {}; for (const [k, v] of Object.entries(docs[b.id])) if (!["paid_on", "state", "per_unit", "rate_info", "ocr"].includes(k)) keep[k] = v;
+  write("app_settings", { key: "bill_doc:" + b.id, value: JSON.stringify(keep) });
   if (b.offer_end) {   // la scadenza dell'offerta aggiorna quella di Bollette (avviso 45 giorni prima, sul Mac)
     const all = billDocs(), last = all.filter(d => d.type === b.type).sort((x, y) => (x.to || "").localeCompare(y.to || "")).pop();
     if (last && last.id === b.id) { const offers = jsonSetting("bill_offers"), o = offers[b.type] || {};

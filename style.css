@@ -679,3 +679,15 @@ body:has(.sheet.drawer.on:not(.sub)) .drawer-bg, .more-bg { bottom: var(--tb-h, 
 .bc-rate { display: grid; grid-template-columns: 56px minmax(0, 1fr) 84px; gap: 8px; align-items: center; padding: 6px 0; } .bc-rate span { font-size: 14px; color: var(--muted); }
 .bc-rate input { min-width: 0; width: 100%; box-sizing: border-box; padding: 8px !important; } .bc-rate input[inputmode] { text-align: right; }
 .bl-ocr { white-space: pre-wrap; font-size: 11.5px; line-height: 1.35; max-height: 260px; overflow: auto; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+.bl-due { padding: 12px 14px; margin-bottom: 12px; border-left: 4px solid #E3A73A; } .bl-due > b { display: block; margin-bottom: 6px; }
+.bl-due > div { display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 5px 0; font-size: 14px; } .bl-due > div > span:first-child { color: var(--muted); font-size: 13px; }
+.bl-due > div.late span { color: #B4232A; }
+.bl-year { padding: 14px 16px; margin-top: 12px; } .bl-ys { display: flex; gap: 18px; flex-wrap: wrap; } .bl-ys span { display: block; font-size: 12px; color: var(--muted); } .bl-ys b { font-size: 17px; }
+.bl-chart { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; align-items: end; height: 90px; margin-top: 12px; }
+.bl-chart > div { display: grid; grid-template-rows: 1fr auto; height: 100%; text-align: center; } .bl-chart i { align-self: end; display: block; background: #E3A73A; border-radius: 4px 4px 0 0; min-height: 2px; }
+.bl-chart i.water { background: #2F8FD8; } .bl-chart i.waste { background: #6B8E23; } .bl-chart span { font-size: 10.5px; color: var(--muted); margin-top: 3px; }
+.bl-yh { display: flex; justify-content: space-between; align-items: baseline; margin: 12px 4px 6px; } .bl-yh span { font-size: 13px; color: var(--muted); }
+.bl-ys em { font-style: normal; font-size: 12px; } .bl-ys em.out { color: #B4232A; } .bl-ys em.in { color: #0E8A6A; }
+.bl-bank { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14px; } .bl-bank:last-child { border-bottom: 0; }
+.bl-bank > span:first-child { color: var(--muted); font-size: 13px; } .bl-bank .d { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bl-pdf { font-style: normal; font-size: 10px; font-weight: 700; color: #1B4FD8; border: 1px solid currentColor; border-radius: 4px; padding: 0 3px; }
