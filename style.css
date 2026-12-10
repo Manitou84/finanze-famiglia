@@ -675,3 +675,6 @@ body:has(.sheet.drawer.on:not(.sub)) .drawer-bg, .more-bg { bottom: var(--tb-h, 
 .bl-parts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; } .bl-parts span { font-size: 12.5px; border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; color: var(--muted); } .bl-parts b { color: var(--text); }
 .bl-pick:has(svg path[d^="M4 7h16"]) svg { stroke: #6B8E23 !important; }
 .bl-rate { display: grid; gap: 6px; margin-top: 12px; } .bl-rate > div { display: grid; grid-template-columns: 1fr auto 10px; gap: 10px; align-items: center; font-size: 14px; } .bl-rate span { color: var(--muted); }
+.bl-picks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .bl-picks .rc-pick { padding: 18px 10px; }
+.bc-rate { display: grid; grid-template-columns: 56px minmax(0, 1fr) 84px; gap: 8px; align-items: center; padding: 6px 0; } .bc-rate span { font-size: 14px; color: var(--muted); }
+.bc-rate input { min-width: 0; width: 100%; box-sizing: border-box; padding: 8px !important; } .bc-rate input[inputmode] { text-align: right; }

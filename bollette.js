@@ -124,6 +124,13 @@ const BOLLETTE = (() => {
     if (!b.total || !(b.units || (b.canone || []).length || b.type === "Rifiuti")) throw new Error("Non riconosco questa bolletta (manca il totale o il consumo)");
     return b;
   }
-  return { parse, read, textOf };
+  // foto della bolletta (una o più pagine): il testo lo legge il telefono, poi i numeri si controllano prima di salvare
+  async function readPhotos(files, onProgress) {
+    const txt = await SCONTRINO.ocrText(files, onProgress, "Leggo la bolletta");
+    const b = await parse(txt.replace(/(\d)\s*[.,]\s*(\d{2})\b/g, "$1,$2"));
+    if (!b.total) b.total = null;
+    return b;
+  }
+  return { parse, read, textOf, readPhotos };
 })();
 if (typeof module !== "undefined") module.exports = BOLLETTE;

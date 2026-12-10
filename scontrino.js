@@ -251,6 +251,17 @@ const SCONTRINO = (() => {
     } finally { await worker.terminate(); }
   }
 
-  return { parse, read, items, readItems };
+  // testo di una o più foto di un documento (es. bolletta): stessa preparazione e stesso lettore, poi la foto si scarta
+  async function ocrText(files, onProgress, label) {
+    await loadLib(); const out = [];
+    const worker = await Tesseract.createWorker("ita", 1, { logger: m => { if (m.status === "recognizing text" && onProgress) onProgress(`${label || "Leggo"}… ${Math.round(m.progress * 100)}%`); } });
+    try {
+      await worker.setParameters({ tessedit_pageseg_mode: "6" });
+      for (const f of files) { onProgress && onProgress("Preparo la foto…"); const { data } = await worker.recognize(await prepareItems(f)); out.push(data.text); }
+    } finally { await worker.terminate(); }
+    return out.join("\n");
+  }
+
+  return { parse, read, items, readItems, ocrText };
 })();
 if (typeof module !== "undefined") module.exports = SCONTRINO;

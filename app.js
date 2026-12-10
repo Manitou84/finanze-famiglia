@@ -1443,8 +1443,10 @@ function openBills(kind) {
   const PARTS = { quota_fissa: "Quota fissa", acquedotto: "Acquedotto", fognatura: "Fognatura", depurazione: "Depurazione", oneri: "Oneri", tariffa: "Tariffa", tefa: "TEFA", varie: "Addebiti vari", iva: "IVA" };
   const { sheet } = openSheet("Bollette", `
     <div class="seg" id="bl-kind" style="margin-bottom:12px">${types.map(([k, l]) => `<button type="button" data-k="${k}" class="${k === kind ? "on" : ""}">${l}</button>`).join("")}</div>
-    ${canEdit() ? `<label class="rc-pick bl-pick ${water ? "water" : ""}"><input type="file" accept="application/pdf,.pdf" id="bl-file" hidden multiple>
-      <svg viewBox="0 0 24 24" aria-hidden="true">${water ? ICON.drop : waste ? ICON.trash : ICON.bolt}</svg><b>Carica bolletta (PDF)</b><span>Luce Octopus, acqua o rifiuti ETRA, dall'app File. Se arriva per email: Condividi › Salva in File</span></label>
+    ${canEdit() ? `<div class="bl-picks"><label class="rc-pick bl-pick ${water ? "water" : ""}"><input type="file" accept="image/*" id="bl-photo" hidden multiple>
+      <svg viewBox="0 0 24 24" aria-hidden="true">${ICON.receipt}</svg><b>Foto</b><span>Della bolletta di carta (anche più pagine)</span></label>
+      <label class="rc-pick bl-pick ${water ? "water" : ""}"><input type="file" accept="application/pdf,.pdf" id="bl-file" hidden multiple>
+      <svg viewBox="0 0 24 24" aria-hidden="true">${water ? ICON.drop : waste ? ICON.trash : ICON.bolt}</svg><b>PDF</b><span>Dall'app File (email: Condividi › Salva in File)</span></label></div>
       <p class="err" id="bl-st" style="color:var(--muted)"></p>` : ""}
     ${last ? `<div class="card bl-last"><div class="bl-h"><b>${esc(last.supplier || (water ? "Acqua" : waste ? "Rifiuti" : "Luce"))} · ${water && last.from ? `${shortDate(last.from)} – ${shortDate(last.to)}` : waste ? "emessa il " + shortDate(last.issued) : mlab(last.month)}</b>${stTag(last)}</div>
       <div class="bl-big num">${eur(last.total)}</div>
@@ -1461,6 +1463,12 @@ function openBills(kind) {
     : `<div class="empty">Nessuna bolletta ${water ? "dell'acqua" : waste ? "dei rifiuti" : "della luce"} ancora. Carica il PDF: tengo solo i numeri (periodo, consumi, totale, scadenza), non nome, indirizzo o codici.</div>`}
     <p class="hint">Il PDF viene letto sul telefono e poi scartato. Se il totale è addebitato in banca entro 20 giorni prima o 15 dopo la scadenza, la segno come pagata.</p>`);
   $$("#bl-kind [data-k]", sheet).forEach(b => b.onclick = () => { sheet.remove(); document.body.style.overflow = ""; openBills(b.dataset.k); });
+  const ph = $("#bl-photo", sheet);
+  if (ph) ph.onchange = async e => {
+    const st = $("#bl-st", sheet), files = [...e.target.files]; if (!files.length) return;
+    try { const b = await BOLLETTE.readPhotos(files, m => st.textContent = m); sheet.remove(); document.body.style.overflow = ""; openBillCheck(b, kind); }
+    catch (err) { st.textContent = err.message || "Non sono riuscito a leggere la foto"; }
+  };
   const inp = $("#bl-file", sheet);
   if (inp) inp.onchange = async e => {
     const st = $("#bl-st", sheet), files = [...e.target.files]; let ok = 0, nw = 0, lastType = null; const errs = [];
@@ -1468,6 +1476,36 @@ function openBills(kind) {
     if (ok) { toast(nw ? `${nw} ${nw === 1 ? "bolletta caricata" : "bollette caricate"}` : "Bolletta già caricata: aggiornata"); sheet.remove(); document.body.style.overflow = ""; openBills(["Acqua", "Rifiuti"].includes(lastType) ? lastType : "Energia elettrica"); }
     if (errs.length) { const s2 = $("#bl-st"); if (s2) s2.textContent = errs.join(" · "); else toast(errs[0]); }
   };
+}
+
+// bolletta letta da foto: i numeri si controllano (e si correggono) prima di salvarli
+function openBillCheck(b, kind) {
+  if (!b.type || (b.type === "Energia elettrica" && kind && kind !== "Energia elettrica" && !b.units)) b.type = kind || "Energia elettrica";
+  const T = [["Energia elettrica", "Luce"], ["Acqua", "Acqua"], ["Rifiuti", "Rifiuti"]], money = v => v != null ? String(v.toFixed(2)).replace(".", ",") : "";
+  const fld = (id, lab, val, type = "text", extra = "") => `<label class="f"><span>${lab}</span><input type="${type}" id="${id}" value="${val == null ? "" : esc(String(val))}" ${extra}></label>`;
+  const { sheet } = openSheet("Controlla la bolletta", `
+    <p class="hint">Letto dalla foto: controlla i numeri, soprattutto totale e scadenza. Della foto non resta niente.</p>
+    <div class="seg" id="bc-t" style="margin-bottom:10px">${T.map(([k, l]) => `<button type="button" data-t="${k}" class="${b.type === k ? "on" : ""}">${l}</button>`).join("")}</div>
+    <div class="row2">${fld("bc-tot", "Totale €", money(b.total), "text", 'inputmode="decimal"')}${fld("bc-due", "Scadenza", b.due, "date")}</div>
+    <div class="row2">${fld("bc-from", "Periodo dal", b.from, "date")}${fld("bc-to", "al", b.to, "date")}</div>
+    <div class="row2">${fld("bc-iss", "Emessa il", b.issued, "date")}${fld("bc-u", "Consumo (kWh / mc)", b.units != null ? String(b.units).replace(".", ",") : "", "text", 'inputmode="decimal"')}</div>
+    ${b.rate ? `<div class="shop-dep">Rate</div><div class="card shop-card">${b.rate.map((r, i) => `<div class="bc-rate"><span>Rata ${r.n}</span><input type="date" data-rd="${i}" value="${r.due || ""}"><input type="text" inputmode="decimal" data-ra="${i}" value="${money(r.amount)}"></div>`).join("")}</div>` : ""}
+    ${b.parts ? `<div class="bl-parts">${Object.entries(b.parts).map(([k, v]) => `<span>${k.replace("_", " ")} <b>${eur(v)}</b></span>`).join("")}</div>` : ""}`,
+    () => {
+      const n = v => { const x = Number(String(v).replace(/\./g, "").replace(",", ".")); return x > 0 ? Math.round(x * 100) / 100 : null; };
+      const typ = ($("#bc-t .on", sheet) || {}).dataset?.t || b.type;
+      Object.assign(b, { type: typ, unit: typ === "Acqua" ? "mc" : typ === "Rifiuti" ? "svuotamenti" : "kWh", total: n($("#bc-tot", sheet).value), due: $("#bc-due", sheet).value || null,
+        from: $("#bc-from", sheet).value || null, to: $("#bc-to", sheet).value || null, issued: $("#bc-iss", sheet).value || null, units: n($("#bc-u", sheet).value) });
+      if (!b.total) throw new Error("Scrivi il totale della bolletta");
+      if (b.rate) b.rate.forEach((r, i) => { r.due = $(`[data-rd="${i}"]`, sheet).value || r.due; r.amount = n($(`[data-ra="${i}"]`, sheet).value) || r.amount; });
+      b.month = (b.to || b.issued || b.due || todayIso()).slice(0, 7);
+      for (const k of Object.keys(b)) if (b[k] == null || b[k] === "") delete b[k];
+      if (!b.canone) b.canone = [];
+      const r = saveBill(b); S.billKind = typ;
+      setTimeout(() => openBills(typ), 50);
+      return r.isNew ? "Bolletta salvata" : "Bolletta già caricata: aggiornata";
+    }, { saveLabel: "Salva la bolletta" });
+  $$("#bc-t [data-t]", sheet).forEach(x => x.onclick = () => $$("#bc-t button", sheet).forEach(y => y.classList.toggle("on", y === x)));
 }
 
 /* ---------- scontrino Alì / Famila -> prezzi del catalogo ---------- */
