@@ -21,6 +21,8 @@ const ICON = {
   home: '<path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
   list: '<path d="M5 7h14M5 12h14M5 17h9"/>',
   cal: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  drop: '<path d="M12 3s6 6.6 6 11a6 6 0 0 1-12 0c0-4.4 6-11 6-11z"/>',
   bolt: '<path d="M13 3L5 13.5h6L10 21l8-10.5h-6L13 3z"/>',
   grid: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/>',
   more: '<circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/>',
@@ -1430,30 +1432,40 @@ function openShopHistory() {
 }
 
 /* ---------- Bollette della luce: PDF letto sul telefono, restano solo i numeri ---------- */
-function openBills() {
-  const docs = billView(), el = docs.filter(d => d.type === "Energia elettrica"), last = el[0];
+function openBills(kind) {
+  const docs = billView(), types = [["Energia elettrica", "Luce"], ["Acqua", "Acqua"], ["Rifiuti", "Rifiuti"]];
+  kind = kind || S.billKind || (docs.find(d => d.type === "Energia elettrica") || !docs.length ? "Energia elettrica" : docs[0].type); S.billKind = kind;
+  const el = docs.filter(d => d.type === kind), last = el[0], water = kind === "Acqua", waste = kind === "Rifiuti", u = water ? "mc" : waste ? "svuot." : "kWh";
   const MS = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"], mlab = m => m ? `${MS[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}` : "";
-  const stTag = d => `<span class="bl-st ${d.state === "pagata" ? "ok" : d.state === "da pagare" ? "due" : "ko"}">${d.state === "pagata" ? "pagata il " + shortDate(d.paid_on) : d.state === "da pagare" ? "da pagare" + (d.due ? " entro il " + shortDate(d.due) : "") : "addebito non trovato"}</span>`;
+  const nf = v => String(Math.round(v * 1000) / 1000).replace(".", ",");
+  const stTag = d => `<span class="bl-st ${d.state === "pagata" ? "ok" : d.state === "da pagare" ? "due" : "ko"}">${d.state === "pagata" ? "pagata il " + shortDate(d.paid_on) : d.state === "da pagare" ? (d.rate_info ? d.rate_info + " · prossima " : "da pagare") + (d.due ? (d.rate_info ? "" : " entro il ") + shortDate(d.due) : "") : "addebito non trovato"}</span>`;
   const maxU = Math.max(1, ...el.slice(0, 12).map(d => d.units || 0));
-  const { sheet } = openSheet("Bollette luce", `
-    ${canEdit() ? `<label class="rc-pick bl-pick"><input type="file" accept="application/pdf,.pdf" id="bl-file" hidden multiple>
-      <svg viewBox="0 0 24 24" aria-hidden="true">${ICON.bolt}</svg><b>Carica bolletta (PDF)</b><span>Dall'app File. Se arriva per email: Condividi › Salva in File</span></label>
+  const PARTS = { quota_fissa: "Quota fissa", acquedotto: "Acquedotto", fognatura: "Fognatura", depurazione: "Depurazione", oneri: "Oneri", tariffa: "Tariffa", tefa: "TEFA", varie: "Addebiti vari", iva: "IVA" };
+  const { sheet } = openSheet("Bollette", `
+    <div class="seg" id="bl-kind" style="margin-bottom:12px">${types.map(([k, l]) => `<button type="button" data-k="${k}" class="${k === kind ? "on" : ""}">${l}</button>`).join("")}</div>
+    ${canEdit() ? `<label class="rc-pick bl-pick ${water ? "water" : ""}"><input type="file" accept="application/pdf,.pdf" id="bl-file" hidden multiple>
+      <svg viewBox="0 0 24 24" aria-hidden="true">${water ? ICON.drop : waste ? ICON.trash : ICON.bolt}</svg><b>Carica bolletta (PDF)</b><span>Luce Octopus, acqua o rifiuti ETRA, dall'app File. Se arriva per email: Condividi › Salva in File</span></label>
       <p class="err" id="bl-st" style="color:var(--muted)"></p>` : ""}
-    ${last ? `<div class="card bl-last"><div class="bl-h"><b>${esc(last.supplier || "Luce")} · ${mlab(last.month)}</b>${stTag(last)}</div>
+    ${last ? `<div class="card bl-last"><div class="bl-h"><b>${esc(last.supplier || (water ? "Acqua" : waste ? "Rifiuti" : "Luce"))} · ${water && last.from ? `${shortDate(last.from)} – ${shortDate(last.to)}` : waste ? "emessa il " + shortDate(last.issued) : mlab(last.month)}</b>${stTag(last)}</div>
       <div class="bl-big num">${eur(last.total)}</div>
-      <div class="bl-kv">${last.units ? `<div><span>Consumo</span><b>${String(last.units).replace(".", ",")} kWh</b></div>` : ""}${last.per_unit ? `<div><span>Costo energia</span><b>${String(last.per_unit).replace(".", ",")} €/kWh</b></div>` : ""}
-        ${last.from ? `<div><span>Periodo</span><b>${shortDate(last.from)} – ${shortDate(last.to)}</b></div>` : ""}${last.f1 != null ? `<div><span>Fasce F1/F2/F3</span><b>${last.f1} · ${last.f2} · ${last.f3} kWh</b></div>` : ""}
-        ${last.offer_end ? `<div><span>Offerta</span><b>${esc(last.offer || "")} fino al ${shortDate(last.offer_end)}</b></div>` : ""}${last.price ? `<div><span>Prezzo offerta</span><b>${String(last.price).replace(".", ",")} €/kWh</b></div>` : ""}</div></div>
-    <div class="shop-dep">Bollette caricate</div><div class="card shop-card">${el.map(d => `<div class="bl-row"><span class="bl-m">${mlab(d.month)}</span>
-      <span class="bl-bar"><i style="width:${Math.round((d.units || 0) / maxU * 100)}%"></i></span><span class="bl-u">${d.units ? Math.round(d.units) + " kWh" : ""}</span><b class="num">${eur(d.total)}</b>
+      <div class="bl-kv">${last.units ? `<div><span>Consumo${last.estimate ? " (in acconto)" : ""}</span><b>${nf(last.units)} ${u}</b></div>` : ""}${last.per_unit ? `<div><span>${water ? "Costo al metro cubo" : "Costo energia"}</span><b>${nf(last.per_unit)} €/${u}</b></div>` : ""}
+        ${!water && last.from ? `<div><span>Periodo</span><b>${shortDate(last.from)} – ${shortDate(last.to)}</b></div>` : ""}${last.f1 != null ? `<div><span>Fasce F1/F2/F3</span><b>${last.f1} · ${last.f2} · ${last.f3} kWh</b></div>` : ""}
+        ${last.offer_end ? `<div><span>Offerta</span><b>${esc(last.offer || "")} fino al ${shortDate(last.offer_end)}</b></div>` : ""}${last.price ? `<div><span>Prezzo offerta</span><b>${nf(last.price)} €/kWh</b></div>` : ""}
+        ${last.annual_units ? `<div><span>Consumo medio annuo</span><b>${nf(last.annual_units)} ${u}</b></div>` : ""}${last.next_issue ? `<div><span>Prossima bolletta</span><b>${shortDate(last.next_issue)}</b></div>` : ""}</div>
+      ${last.rate ? `<div class="bl-rate">${last.rate.map(r => `<div><span>Rata ${r.n} · ${shortDate(r.due)}</span><b class="num">${eur(r.amount)}</b><i class="bl-dot ${r.paid_on ? "ok" : r.due >= todayIso() ? "due" : "ko"}" title="${r.paid_on ? "pagata il " + shortDate(r.paid_on) : r.due >= todayIso() ? "da pagare" : "addebito non trovato"}"></i></div>`).join("")}</div>` : ""}
+      ${last.parts ? `<div class="bl-parts">${Object.entries(PARTS).filter(([k]) => last.parts[k] != null).map(([k, l]) => `<span>${l} <b>${eur(last.parts[k])}</b></span>`).join("")}</div>` : ""}</div>
+    <div class="shop-dep">Bollette caricate</div><div class="card shop-card">${el.map(d => `<div class="bl-row"><span class="bl-m">${water && d.to ? shortDate(d.to) : waste ? shortDate(d.issued) : mlab(d.month)}</span>
+      ${waste ? `<span class="bl-u" style="text-align:left">${d.rate ? d.rate.length + " rate" : ""}${d.estimate ? " · acconto" : ""}</span><span></span>`
+        : `<span class="bl-bar ${water ? "water" : ""}"><i style="width:${Math.round((d.units || 0) / maxU * 100)}%"></i></span><span class="bl-u">${d.units ? Math.round(d.units) + " " + u : ""}</span>`}<b class="num">${eur(d.total)}</b>
       <span class="bl-dot ${d.state === "pagata" ? "ok" : d.state === "da pagare" ? "due" : "ko"}" title="${d.state}"></span></div>`).join("")}</div>`
-    : `<div class="empty">Nessuna bolletta ancora. Carica il PDF della bolletta Octopus: tengo solo i numeri (periodo, consumi, totale, scadenza), non nome, indirizzo o POD.</div>`}
+    : `<div class="empty">Nessuna bolletta ${water ? "dell'acqua" : waste ? "dei rifiuti" : "della luce"} ancora. Carica il PDF: tengo solo i numeri (periodo, consumi, totale, scadenza), non nome, indirizzo o codici.</div>`}
     <p class="hint">Il PDF viene letto sul telefono e poi scartato. Se il totale è addebitato in banca entro 20 giorni prima o 15 dopo la scadenza, la segno come pagata.</p>`);
+  $$("#bl-kind [data-k]", sheet).forEach(b => b.onclick = () => { sheet.remove(); document.body.style.overflow = ""; openBills(b.dataset.k); });
   const inp = $("#bl-file", sheet);
   if (inp) inp.onchange = async e => {
-    const st = $("#bl-st", sheet), files = [...e.target.files]; let ok = 0, nw = 0; const errs = [];
-    for (const f of files) { try { st.textContent = `Leggo ${f.name}…`; const b = await BOLLETTE.read(f); const r = saveBill(b); ok++; if (r.isNew) nw++; } catch (err) { errs.push(`${f.name}: ${err.message}`); } }
-    if (ok) { toast(nw ? `${nw} ${nw === 1 ? "bolletta caricata" : "bollette caricate"}` : "Bolletta già caricata: aggiornata"); sheet.remove(); document.body.style.overflow = ""; openBills(); }
+    const st = $("#bl-st", sheet), files = [...e.target.files]; let ok = 0, nw = 0, lastType = null; const errs = [];
+    for (const f of files) { try { st.textContent = `Leggo ${f.name}…`; const b = await BOLLETTE.read(f); const r = saveBill(b); ok++; lastType = b.type; if (r.isNew) nw++; } catch (err) { errs.push(`${f.name}: ${err.message}`); } }
+    if (ok) { toast(nw ? `${nw} ${nw === 1 ? "bolletta caricata" : "bollette caricate"}` : "Bolletta già caricata: aggiornata"); sheet.remove(); document.body.style.overflow = ""; openBills(["Acqua", "Rifiuti"].includes(lastType) ? lastType : "Energia elettrica"); }
     if (errs.length) { const s2 = $("#bl-st"); if (s2) s2.textContent = errs.join(" · "); else toast(errs[0]); }
   };
 }

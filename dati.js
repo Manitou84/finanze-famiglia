@@ -1575,9 +1575,17 @@ function billMatch(b) {   // l'addebito in banca: stesso importo, tra 20 giorni 
   const c = rows("transactions").filter(t => t.kind === "spesa" && Math.abs(t.amount - b.total) < 0.011 && t.occurred_on >= lo && t.occurred_on <= hi).sort((a, c2) => dd(a.occurred_on) - dd(c2.occurred_on));
   return c.length ? c[0].id : null;
 }
+function billMatchRate(b) {   // rifiuti a rate: ogni rata ha il suo addebito (stesso importo, intorno alla sua scadenza), come sul Mac
+  const used = new Set((b.rate || []).map(r => r.tx_id).filter(Boolean));
+  for (const r of b.rate || []) { if (r.tx_id) continue;
+    const lo = addDays(r.due, -20), hi = addDays(r.due, 15), dd = x => Math.abs(new Date(x + "T12:00:00") - new Date(r.due + "T12:00:00"));
+    const c = rows("transactions").filter(t => t.kind === "spesa" && Math.abs(t.amount - r.amount) < 0.011 && t.occurred_on >= lo && t.occurred_on <= hi && !used.has(t.id)).sort((a, c2) => dd(a.occurred_on) - dd(c2.occurred_on));
+    r.tx_id = c.length ? c[0].id : null; if (r.tx_id) used.add(r.tx_id); }
+}
 function saveBill(b) {
   guard(); const docs = Object.fromEntries(billDocs().map(d => [d.id, d])), isNew = !docs[b.id];
-  b.tx_id = billMatch(b); docs[b.id] = Object.assign({}, docs[b.id] || {}, b);
+  b.tx_id = billMatch(b);
+  if (b.rate) { const old = Object.fromEntries(((docs[b.id] || {}).rate || []).map(r => [r.n, r.tx_id])); b.rate.forEach(r => r.tx_id = old[r.n] || null); billMatchRate(b); } docs[b.id] = Object.assign({}, docs[b.id] || {}, b);
   write("app_settings", { key: "bill_docs", value: JSON.stringify(Object.values(docs).sort((x, y) => (x.to || x.month || "").localeCompare(y.to || y.month || ""))) });
   if (b.offer_end) {   // la scadenza dell'offerta aggiorna quella di Bollette (avviso 45 giorni prima, sul Mac)
     const all = billDocs(), last = all.filter(d => d.type === b.type).sort((x, y) => (x.to || "").localeCompare(y.to || "")).pop();
@@ -1592,7 +1600,15 @@ function billView() {
   return billDocs().map(d => { const x = { ...d }; if (x.type === "Luce") x.type = "Energia elettrica";
     const tx = x.tx_id ? DB.t.transactions[x.tx_id] : null, txm = tx && !tx.deleted_at ? tx : (x.tx_id = billMatch(x)) && DB.t.transactions[x.tx_id];
     x.paid_on = txm ? txm.occurred_on : null; x.state = x.paid_on ? "pagata" : ((x.due || "9999") >= t ? "da pagare" : "non trovata");
-    if (x.units && x.energy_total) x.per_unit = Math.round(x.energy_total / x.units * 1000) / 1000; return x; })
+    if (x.rate && !x.paid_on) { x.rate = x.rate.map(r => ({ ...r })); billMatchRate(x);
+      x.rate.forEach(r => { const q = r.tx_id && DB.t.transactions[r.tx_id]; r.paid_on = q && !q.deleted_at ? q.occurred_on : null; });
+      const paid = x.rate.filter(r => r.paid_on), nxt = x.rate.find(r => !r.paid_on);
+      if (paid.length === x.rate.length) { x.state = "pagata"; x.paid_on = paid.map(r => r.paid_on).sort().pop(); }
+      else if (nxt && nxt.due >= t) { x.state = "da pagare"; x.due = nxt.due; x.rate_info = `${paid.length} di ${x.rate.length} rate pagate`; }
+      else x.state = "non trovata"; }
+    if (x.units && x.energy_total) x.per_unit = Math.round(x.energy_total / x.units * 1000) / 1000;
+    else if (x.units && x.total && x.type === "Acqua") x.per_unit = Math.round(x.total / x.units * 1000) / 1000;   // acqua: tutto compreso, come sul Mac
+    return x; })
     .sort((a, b) => (b.to || b.month || "").localeCompare(a.to || a.month || ""));
 }
 

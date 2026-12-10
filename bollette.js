@@ -15,8 +15,59 @@ const BOLLETTE = (() => {
 
   async function sha1(s) { const b = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join(""); }
 
+  // acqua (formato ETRA «servizio idrico integrato»): stesse regole del Mac (parse_water). Niente codici utente, PDR, matricola, nome.
+  async function parseWater(flat) {
+    const f = pat => { const m = flat.match(new RegExp(pat, "i")); return m ? (m.length > 2 ? m.slice(1) : m[1]) : null; };
+    const out = { type: "Acqua", unit: "mc", supplier: /etra/i.test(flat) ? "ETRA" : null };
+    const per = f("periodo:? (?:dal )?(\\d{2}/\\d{2}/\\d{4}) al (\\d{2}/\\d{2}/\\d{4})");
+    if (per) { out.from = iso(per[0]); out.to = iso(per[1]); out.month = out.to.slice(0, 7); }
+    out.issued = iso(f("emessa il:? (\\d{2}/\\d{2}/\\d{4})") || f("data (?:di )?emissione:? (\\d{2}/\\d{2}/\\d{4})"));
+    out.due = iso(f("scadenza(?: di)? pagamento:? (\\d{2}/\\d{2}/\\d{4})") || f("scadenza:? (\\d{2}/\\d{2}/\\d{4})"));
+    out.total = num(f("totale documento:? ([\\d.]+,\\d{2})") || f("totale (?:da pagare|fornitura):? ([\\d.]+,\\d{2})") || f("importo:? ([\\d.]+,\\d{2}) ?€"));
+    out.units = num(f("consumo fatturato(?: dal \\d{2}/\\d{2}/\\d{4} al \\d{2}/\\d{2}/\\d{4})?:? ([\\d.]+(?:,\\d+)?) ?mc"));
+    out.annual_units = num(f("consumo medio annuo:? (\\d+(?:,\\d+)?)(?! ?\\()"));
+    out.next_issue = iso(f("prossima emissione prevista:? (\\d{2}/\\d{2}/\\d{4})"));
+    if (/bolletta in acconto|consumo in acconto/i.test(flat)) out.estimate = true;
+    const parts = {};
+    for (const [k, lab] of [["quota_fissa", "quota fissa"], ["acquedotto", "acquedotto"], ["fognatura", "fognatura"], ["depurazione", "depurazione"], ["oneri", "oneri perequativi"], ["iva", "iva"]]) {
+      const v = f(`tot(?:\\.|ale)? ${lab}:? ([\\d.]+,\\d{2})`); if (v) parts[k] = num(v); }
+    if (Object.keys(parts).length) out.parts = parts;
+    const inv = f("numero fattura:? (\\d{4} ?/ ?\\d+(?: ?/ ?\\d+)?|[A-Z0-9][A-Z0-9\\-/]{4,})");
+    const key = inv ? inv.replace(/\s/g, "") : `${out.from || "None"}|${out.to || "None"}|${out.total != null ? pyFloat(out.total) : "None"}`;
+    out.id = (await sha1("bill:" + key)).slice(0, 16);
+    const res = {}; for (const [k, v] of Object.entries(out)) if (v != null && v !== "") res[k] = v;
+    res.canone = []; return res;
+  }
+
+  // rifiuti (formato ETRA «servizio igiene ambientale»): stesse regole del Mac (parse_waste). Niente nome, indirizzo, codici.
+  async function parseWaste(flat) {
+    const f = (pat, s = flat) => { const m = s.match(new RegExp(pat, "i")); return m ? (m.length > 2 ? m.slice(1) : m[1]) : null; };
+    const out = { type: "Rifiuti", unit: "svuotamenti", supplier: /etra/i.test(flat) ? "ETRA" : null };
+    const per = f("periodo:? (?:dal )?(\\d{2}/\\d{2}/\\d{4}) al (\\d{2}/\\d{2}/\\d{4})");
+    if (per) { out.from = iso(per[0]); out.to = iso(per[1]); }
+    out.issued = iso(f("emessa il:? (\\d{2}/\\d{2}/\\d{4})") || f("data (?:di )?emissione:? (\\d{2}/\\d{2}/\\d{4})"));
+    out.month = (out.to || out.issued || "").slice(0, 7) || null;
+    out.due = iso(f("scadenza(?: di)? pagamento:? (\\d{2}/\\d{2}/\\d{4})"));
+    out.total = num(f("totale documento:? ([\\d.]+,\\d{2})") || f("totale (?:da pagare|fornitura):? ([\\d.]+,\\d{2})") || f("importo:? ([\\d.]+,\\d{2}) ?€"));
+    out.units = num(f("(\\d+) svuotament") || f("svuotament[io]\\w*:? (\\d+)"));
+    if (/acconto/i.test(flat)) out.estimate = true;
+    const parts = {};
+    for (const [k, pat] of [["tariffa", "totale tariffario:? ([\\d.]+,\\d{2})"], ["tefa", "imposta provinciale ?\\(?tefa\\)?:? ([\\d.]+,\\d{2})"],
+      ["varie", "totale addebiti/accrediti vari:? (-?[\\d.]+,\\d{2})"], ["iva", "totale iva:? ([\\d.]+,\\d{2})"]]) { const v = f(pat); if (v) parts[k] = num(v); }
+    if (Object.keys(parts).length) out.parts = parts;
+    const m = flat.match(/seguenti rate:?(.{0,400})/i);
+    if (m) { const rate = [...m[1].matchAll(/\b(\d{1,2}) (\d{2}\/\d{2}\/\d{4}) ([\d.]+,\d{2})/g)].map(x => ({ n: +x[1], due: iso(x[2]), amount: num(x[3]) })); if (rate.length >= 2) out.rate = rate; }
+    const inv = f("numero fattura:? (\\d{4} ?/ ?\\d+(?: ?/ ?\\d+)?|[A-Z0-9][A-Z0-9\\-/]{4,})");
+    const key = inv ? inv.replace(/\s/g, "") : `${out.issued || "None"}|${out.due || "None"}|${out.total != null ? pyFloat(out.total) : "None"}`;
+    out.id = (await sha1("bill:" + key)).slice(0, 16);
+    const res = {}; for (const [k, v] of Object.entries(out)) if (v != null && v !== "") res[k] = v;
+    res.canone = []; return res;
+  }
+
   async function parse(text) {
     const t = text.replace(/’/g, "'").replace(/[ \t ]+/g, " "), flat = t.replace(/\s+/g, " "), low = flat.toLowerCase();
+    if (/igiene ambientale|servizio rifiuti|tariffa rifiuti|\btari\b/i.test(flat)) return parseWaste(flat);
+    if (/servizio idrico|acquedotto/i.test(flat) && /\bmc\b|\bm3\b|metri cubi/i.test(flat)) return parseWater(flat);
     const f = (pat, s = flat) => { const m = s.match(new RegExp(pat, "i")); return m ? (m.length > 2 ? m.slice(1) : m[1]) : null; };
     const out = {};
     const gas = low.includes("smc") && (low.includes("gas naturale") || low.includes("bolletta gas") || low.includes("pdr"));
@@ -70,7 +121,7 @@ const BOLLETTE = (() => {
   }
   async function read(file) {
     const b = await parse(await textOf(file));
-    if (!b.total || !(b.units || (b.canone || []).length)) throw new Error("Non riconosco questa bolletta (manca il totale o il consumo)");
+    if (!b.total || !(b.units || (b.canone || []).length || b.type === "Rifiuti")) throw new Error("Non riconosco questa bolletta (manca il totale o il consumo)");
     return b;
   }
   return { parse, read, textOf };
