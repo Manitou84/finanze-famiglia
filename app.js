@@ -1488,7 +1488,7 @@ function openBillCheck(b, kind) {
     <div class="seg" id="bc-t" style="margin-bottom:10px">${T.map(([k, l]) => `<button type="button" data-t="${k}" class="${b.type === k ? "on" : ""}">${l}</button>`).join("")}</div>
     <div class="row2">${fld("bc-tot", "Totale €", money(b.total), "text", 'inputmode="decimal"')}${fld("bc-due", "Scadenza", b.due, "date")}</div>
     <div class="row2">${fld("bc-from", "Periodo dal", b.from, "date")}${fld("bc-to", "al", b.to, "date")}</div>
-    <div class="row2">${fld("bc-iss", "Emessa il", b.issued, "date")}${fld("bc-u", "Consumo (kWh / mc)", b.units != null ? String(b.units).replace(".", ",") : "", "text", 'inputmode="decimal"')}</div>
+    <div class="row2">${fld("bc-iss", "Emessa il", b.issued, "date")}${fld("bc-u", `Consumo (<span id="bc-uu">${b.type === "Acqua" ? "mc" : b.type === "Rifiuti" ? "svuotamenti" : "kWh"}</span>)`, b.units != null ? String(b.units).replace(".", ",") : "", "text", 'inputmode="decimal"')}</div>
     ${b.rate ? `<div class="shop-dep">Rate</div><div class="card shop-card">${b.rate.map((r, i) => `<div class="bc-rate"><span>Rata ${r.n}</span><input type="date" data-rd="${i}" value="${r.due || ""}"><input type="text" inputmode="decimal" data-ra="${i}" value="${money(r.amount)}"></div>`).join("")}</div>` : ""}
     ${b.parts ? `<div class="bl-parts">${Object.entries(b.parts).map(([k, v]) => `<span>${k.replace("_", " ")} <b>${eur(v)}</b></span>`).join("")}</div>` : ""}
     ${b.ocr ? `<details class="rc-paste" style="margin-top:12px"><summary>Testo letto dalla foto</summary><p class="hint">Solo qui, non viene salvato. Se i numeri sopra sono vuoti, guarda se qui il testo è leggibile.</p>
@@ -1507,7 +1507,8 @@ function openBillCheck(b, kind) {
       setTimeout(() => openBills(typ), 50);
       return r.isNew ? "Bolletta salvata" : "Bolletta già caricata: aggiornata";
     }, { saveLabel: "Salva la bolletta" });
-  $$("#bc-t [data-t]", sheet).forEach(x => x.onclick = () => $$("#bc-t button", sheet).forEach(y => y.classList.toggle("on", y === x)));
+  $$("#bc-t [data-t]", sheet).forEach(x => x.onclick = () => { $$("#bc-t button", sheet).forEach(y => y.classList.toggle("on", y === x));
+    $("#bc-uu", sheet).textContent = x.dataset.t === "Acqua" ? "mc" : x.dataset.t === "Rifiuti" ? "svuotamenti" : "kWh"; });
 }
 
 /* ---------- scontrino Alì / Famila -> prezzi del catalogo ---------- */

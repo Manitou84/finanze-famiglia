@@ -21,10 +21,10 @@ const BOLLETTE = (() => {
     const out = { type: "Acqua", unit: "mc", supplier: /etra/i.test(flat) ? "ETRA" : null };
     const per = f("periodo:? (?:dal )?(\\d{2}/\\d{2}/\\d{4}) al (\\d{2}/\\d{2}/\\d{4})");
     if (per) { out.from = iso(per[0]); out.to = iso(per[1]); out.month = out.to.slice(0, 7); }
-    out.issued = iso(f("emessa il:? (\\d{2}/\\d{2}/\\d{4})") || f("data (?:di )?emissione:? (\\d{2}/\\d{2}/\\d{4})"));
-    out.due = iso(f("scadenza(?: di)? pagamento:? (\\d{2}/\\d{2}/\\d{4})") || f("scadenza:? (\\d{2}/\\d{2}/\\d{4})"));
+    out.issued = iso(f("emessa il:? (\\d{2}/\\d{2}/\\d{4})") || f("data (?:di )?emissione:? (\\d{2}/\\d{2}/\\d{4})") || f("emess[ao] il.{0,80}?(\\d{2}/\\d{2}/\\d{4})"));
+    out.due = iso(f("scadenza(?: di)? pagamento:? (\\d{2}/\\d{2}/\\d{4})") || f("scadenza:? (\\d{2}/\\d{2}/\\d{4})") || f("scadenza\\s*pagamento.{0,160}?(\\d{2}/\\d{2}/\\d{4})") || f("scadenza.{0,250}?(\\d{2}/\\d{2}/\\d{4})"));
     out.total = num(f("totale documento:? ([\\d.]+,\\d{2})") || f("totale (?:da pagare|fornitura):? ([\\d.]+,\\d{2})") || f("importo:? ([\\d.]+,\\d{2}) ?€"));
-    out.units = num(f("consumo fatturato(?: dal \\d{2}/\\d{2}/\\d{4} al \\d{2}/\\d{2}/\\d{4})?:? ([\\d.]+(?:,\\d+)?) ?mc"));
+    out.units = num(f("consumo fatturato(?: dal \\d{2}/\\d{2}/\\d{4} al \\d{2}/\\d{2}/\\d{4})?:? ([\\d.]+(?:,\\d+)?) ?mc") || f("consumo\\D{0,40}?(\\d+(?:,\\d+)?) ?mc\\b"));
     out.annual_units = num(f("consumo medio annuo:? (\\d+(?:,\\d+)?)(?! ?\\()"));
     out.next_issue = iso(f("prossima emissione prevista:? (\\d{2}/\\d{2}/\\d{4})"));
     if (/bolletta in acconto|consumo in acconto/i.test(flat)) out.estimate = true;
@@ -45,9 +45,9 @@ const BOLLETTE = (() => {
     const out = { type: "Rifiuti", unit: "svuotamenti", supplier: /etra/i.test(flat) ? "ETRA" : null };
     const per = f("periodo:? (?:dal )?(\\d{2}/\\d{2}/\\d{4}) al (\\d{2}/\\d{2}/\\d{4})");
     if (per) { out.from = iso(per[0]); out.to = iso(per[1]); }
-    out.issued = iso(f("emessa il:? (\\d{2}/\\d{2}/\\d{4})") || f("data (?:di )?emissione:? (\\d{2}/\\d{2}/\\d{4})"));
+    out.issued = iso(f("emessa il:? (\\d{2}/\\d{2}/\\d{4})") || f("data (?:di )?emissione:? (\\d{2}/\\d{2}/\\d{4})") || f("emess[ao] il.{0,80}?(\\d{2}/\\d{2}/\\d{4})"));
     out.month = (out.to || out.issued || "").slice(0, 7) || null;
-    out.due = iso(f("scadenza(?: di)? pagamento:? (\\d{2}/\\d{2}/\\d{4})"));
+    out.due = iso(f("scadenza(?: di)? pagamento:? (\\d{2}/\\d{2}/\\d{4})") || f("scadenza\\s*pagamento.{0,160}?(\\d{2}/\\d{2}/\\d{4})") || f("scadenza.{0,250}?(\\d{2}/\\d{2}/\\d{4})"));
     out.total = num(f("totale documento:? ([\\d.]+,\\d{2})") || f("totale (?:da pagare|fornitura):? ([\\d.]+,\\d{2})") || f("importo:? ([\\d.]+,\\d{2}) ?€"));
     out.units = num(f("(\\d+) svuotament") || f("svuotament[io]\\w*:? (\\d+)"));
     if (/acconto/i.test(flat)) out.estimate = true;
@@ -128,7 +128,7 @@ const BOLLETTE = (() => {
   // kind: la scheda aperta (Luce / Acqua / Rifiuti): da foto il tipo non sempre si riconosce, allora vale quello
   async function readPhotos(files, onProgress, kind) {
     const raw = await SCONTRINO.ocrText(files, onProgress, "Leggo la bolletta", 2600);
-    const txt = raw.replace(/(\d)\s*[.,]\s*(\d{2})\b/g, "$1,$2").replace(/(\d) ?m[ce3]\b/gi, "$1 mc").replace(/[|]/g, " ");
+    const txt = raw.replace(/\b(\d{2})\s?[.\-|\\]\s?(\d{2})\s?[.\-|\\/]\s?(20\d{2})\b/g, "$1/$2/$3").replace(/\b(\d{2})\/\s(\d{2})\s?\/\s?(20\d{2})\b/g, "$1/$2/$3").replace(/(\d)\s*[.,]\s*(\d{2})\b/g, "$1,$2").replace(/(\d) ?m[ce3]\b/gi, "$1 mc").replace(/[|]/g, " ");
     const flat = txt.replace(/’/g, "'").replace(/\s+/g, " ");
     let b = await parse(txt);
     if (kind === "Acqua" && b.type !== "Acqua") b = await parseWater(flat);
