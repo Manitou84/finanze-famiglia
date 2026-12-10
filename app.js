@@ -1481,6 +1481,7 @@ function bankBox(kind) {
 function openBills(kind) {
   const docs = billView(), types = [["Energia elettrica", "Luce"], ["Acqua", "Acqua"], ["Rifiuti", "Rifiuti"]];
   kind = kind || S.billKind || (docs.find(d => d.type === "Energia elettrica") || !docs.length ? "Energia elettrica" : docs[0].type); S.billKind = kind;
+  const bank = bankBox(kind);
   const el = docs.filter(d => d.type === kind), last = el[0], water = kind === "Acqua", waste = kind === "Rifiuti", u = water ? "mc" : waste ? "svuot." : "kWh";
   const MS = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"], mlab = m => m ? `${MS[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}` : "";
   const nf = v => String(Math.round(v * 1000) / 1000).replace(".", ",");
@@ -1503,13 +1504,14 @@ function openBills(kind) {
         ${last.annual_units ? `<div><span>Consumo medio annuo</span><b>${nf(last.annual_units)} ${u}</b></div>` : ""}${last.next_issue ? `<div><span>Prossima bolletta</span><b>${shortDate(last.next_issue)}</b></div>` : ""}</div>
       ${last.rate ? `<div class="bl-rate">${last.rate.map(r => `<div><span>Rata ${r.n} · ${shortDate(r.due)}</span><b class="num">${eur(r.amount)}</b><i class="bl-dot ${r.paid_on ? "ok" : r.due >= todayIso() ? "due" : "ko"}" title="${r.paid_on ? "pagata il " + shortDate(r.paid_on) : r.due >= todayIso() ? "da pagare" : "addebito non trovato"}"></i></div>`).join("")}</div>` : ""}
       ${last.parts ? `<div class="bl-parts">${Object.entries(PARTS).filter(([k]) => last.parts[k] != null).map(([k, l]) => `<span>${l} <b>${eur(last.parts[k])}</b></span>`).join("")}</div>` : ""}</div>
-    ${bankBox(kind) || yearBox(el, u, water, waste)}
+    ${bank || yearBox(el, u, water, waste)}
     ${el.length ? `<div class="shop-dep">Bollette caricate (PDF o foto)</div>` : ""}${byYear(el).map(([y, ds]) => `<div class="bl-yh"><b>${y}</b><span>${ds.length} ${ds.length === 1 ? "bolletta" : "bollette"} · <b class="num">${eur(ds.reduce((a, d) => a + (d.total || 0), 0))}</b></span></div>
     <div class="card shop-card">${ds.map(d => `<div class="bl-row"><span class="bl-m">${water && d.to ? shortDate(d.to) : waste ? shortDate(d.issued) : mlab(d.month)}</span>
       ${waste ? `<span class="bl-u" style="text-align:left">${d.rate ? d.rate.length + " rate" : ""}${d.estimate ? " · acconto" : ""}</span><span></span>`
         : `<span class="bl-bar ${water ? "water" : ""}"><i style="width:${Math.round((d.units || 0) / maxU * 100)}%"></i></span><span class="bl-u">${d.units ? Math.round(d.units) + " " + u : ""}</span>`}<b class="num">${eur(d.total)}</b>
       <span class="bl-dot ${d.state === "pagata" ? "ok" : d.state === "da pagare" ? "due" : "ko"}" title="${d.state}"></span></div>`).join("")}</div>`).join("")}`
-    : `<div class="empty">Nessuna bolletta ${water ? "dell'acqua" : waste ? "dei rifiuti" : "della luce"} ancora. Carica il PDF: tengo solo i numeri (periodo, consumi, totale, scadenza), non nome, indirizzo o codici.</div>`}
+    : bank ? `${bank}<p class="hint" style="margin-top:10px">Nessuna bolletta ${water ? "dell'acqua" : waste ? "dei rifiuti" : "della luce"} caricata da PDF o foto: qui sopra gli addebiti in banca.</p>`
+    : `<div class="empty">Nessuna bolletta ${water ? "dell'acqua" : waste ? "dei rifiuti" : "della luce"} ancora. Carica il PDF o una foto: tengo solo i numeri (periodo, consumi, totale, scadenza), non nome, indirizzo o codici.</div>`}
     <p class="hint">Il PDF viene letto sul telefono e poi scartato. Se il totale è addebitato in banca entro 20 giorni prima o 15 dopo la scadenza, la segno come pagata.</p>`);
   $$("#bl-kind [data-k]", sheet).forEach(b => b.onclick = () => { sheet.remove(); document.body.style.overflow = ""; openBills(b.dataset.k); });
   const ph = $("#bl-photo", sheet);
