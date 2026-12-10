@@ -208,7 +208,7 @@ const SCONTRINO = (() => {
   }
 
   // foto -> immagine per leggere le righe: ritaglia lo scontrino (la parte chiara), lo ingrandisce e toglie ombre e pieghe
-  async function prepareItems(file) {
+  async function prepareItems(file, target) {
     const img = await createImageBitmap(file);
     const s0 = Math.min(1, 1400 / Math.max(img.width, img.height));
     let c = document.createElement("canvas"); c.width = Math.round(img.width * s0); c.height = Math.round(img.height * s0);
@@ -220,7 +220,7 @@ const SCONTRINO = (() => {
     while (x0 < W - 1 && col[x0] < H * 0.55) x0++; while (x1 > x0 && col[x1] < H * 0.55) x1--;
     while (y0 < H - 1 && row[y0] < (x1 - x0) * 0.25) y0++; while (y1 > y0 && row[y1] < (x1 - x0) * 0.25) y1--;
     if (x1 - x0 < W * 0.15) { x0 = 0; x1 = W - 1; y0 = 0; y1 = H - 1; }
-    const cw = x1 - x0 + 1, ch = y1 - y0 + 1, k = Math.min(3, 1500 / cw);
+    const cw = x1 - x0 + 1, ch = y1 - y0 + 1, k = Math.min(3, (target || 1500) / cw);
     const out = document.createElement("canvas"); out.width = Math.round(cw * k); out.height = Math.round(ch * k);
     const o = out.getContext("2d"); o.imageSmoothingQuality = "high"; o.drawImage(img, x0 / s0, y0 / s0, cw / s0, ch / s0, 0, 0, out.width, out.height);
     const id = o.getImageData(0, 0, out.width, out.height), d = id.data, w = out.width, h = out.height;
@@ -252,12 +252,12 @@ const SCONTRINO = (() => {
   }
 
   // testo di una o più foto di un documento (es. bolletta): stessa preparazione e stesso lettore, poi la foto si scarta
-  async function ocrText(files, onProgress, label) {
+  async function ocrText(files, onProgress, label, target) {
     await loadLib(); const out = [];
     const worker = await Tesseract.createWorker("ita", 1, { logger: m => { if (m.status === "recognizing text" && onProgress) onProgress(`${label || "Leggo"}… ${Math.round(m.progress * 100)}%`); } });
     try {
       await worker.setParameters({ tessedit_pageseg_mode: "6" });
-      for (const f of files) { onProgress && onProgress("Preparo la foto…"); const { data } = await worker.recognize(await prepareItems(f)); out.push(data.text); }
+      for (const f of files) { onProgress && onProgress("Preparo la foto…"); const { data } = await worker.recognize(await prepareItems(f, target)); out.push(data.text); }
     } finally { await worker.terminate(); }
     return out.join("\n");
   }

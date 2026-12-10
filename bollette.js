@@ -67,7 +67,7 @@ const BOLLETTE = (() => {
   async function parse(text) {
     const t = text.replace(/’/g, "'").replace(/[ \t ]+/g, " "), flat = t.replace(/\s+/g, " "), low = flat.toLowerCase();
     if (/igiene ambientale|servizio rifiuti|tariffa rifiuti|\btari\b/i.test(flat)) return parseWaste(flat);
-    if (/servizio idrico|acquedotto/i.test(flat) && /\bmc\b|\bm3\b|metri cubi/i.test(flat)) return parseWater(flat);
+    if (/servizio idrico|acquedotto|fognatura|depurazione/i.test(flat)) return parseWater(flat);
     const f = (pat, s = flat) => { const m = s.match(new RegExp(pat, "i")); return m ? (m.length > 2 ? m.slice(1) : m[1]) : null; };
     const out = {};
     const gas = low.includes("smc") && (low.includes("gas naturale") || low.includes("bolletta gas") || low.includes("pdr"));
@@ -125,12 +125,20 @@ const BOLLETTE = (() => {
     return b;
   }
   // foto della bolletta (una o più pagine): il testo lo legge il telefono, poi i numeri si controllano prima di salvare
-  async function readPhotos(files, onProgress) {
-    const txt = await SCONTRINO.ocrText(files, onProgress, "Leggo la bolletta");
-    const b = await parse(txt.replace(/(\d)\s*[.,]\s*(\d{2})\b/g, "$1,$2"));
-    if (!b.total) b.total = null;
-    return b;
+  // kind: la scheda aperta (Luce / Acqua / Rifiuti): da foto il tipo non sempre si riconosce, allora vale quello
+  async function readPhotos(files, onProgress, kind) {
+    const raw = await SCONTRINO.ocrText(files, onProgress, "Leggo la bolletta", 2600);
+    const txt = raw.replace(/(\d)\s*[.,]\s*(\d{2})\b/g, "$1,$2").replace(/(\d) ?m[ce3]\b/gi, "$1 mc").replace(/[|]/g, " ");
+    const flat = txt.replace(/’/g, "'").replace(/\s+/g, " ");
+    let b = await parse(txt);
+    if (kind === "Acqua" && b.type !== "Acqua") b = await parseWater(flat);
+    else if (kind === "Rifiuti" && b.type !== "Rifiuti") b = await parseWaste(flat);
+    if (!b.total) {   // ultimo tentativo: il numero più grande con «€» o dopo «importo/totale»
+      const m = [...flat.matchAll(/(?:importo|totale[a-z ]{0,20})\D{0,12}(\d{1,4},\d{2})/gi)].map(x => num(x[1])).filter(Boolean);
+      if (m.length) b.total = Math.max(...m);
+    }
+    b.ocr = raw; return b;
   }
-  return { parse, read, textOf, readPhotos };
+  return { parse, read, textOf, readPhotos, parseWater, parseWaste };
 })();
 if (typeof module !== "undefined") module.exports = BOLLETTE;

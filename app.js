@@ -1466,7 +1466,7 @@ function openBills(kind) {
   const ph = $("#bl-photo", sheet);
   if (ph) ph.onchange = async e => {
     const st = $("#bl-st", sheet), files = [...e.target.files]; if (!files.length) return;
-    try { const b = await BOLLETTE.readPhotos(files, m => st.textContent = m); sheet.remove(); document.body.style.overflow = ""; openBillCheck(b, kind); }
+    try { const b = await BOLLETTE.readPhotos(files, m => st.textContent = m, kind); sheet.remove(); document.body.style.overflow = ""; openBillCheck(b, kind); }
     catch (err) { st.textContent = err.message || "Non sono riuscito a leggere la foto"; }
   };
   const inp = $("#bl-file", sheet);
@@ -1490,7 +1490,9 @@ function openBillCheck(b, kind) {
     <div class="row2">${fld("bc-from", "Periodo dal", b.from, "date")}${fld("bc-to", "al", b.to, "date")}</div>
     <div class="row2">${fld("bc-iss", "Emessa il", b.issued, "date")}${fld("bc-u", "Consumo (kWh / mc)", b.units != null ? String(b.units).replace(".", ",") : "", "text", 'inputmode="decimal"')}</div>
     ${b.rate ? `<div class="shop-dep">Rate</div><div class="card shop-card">${b.rate.map((r, i) => `<div class="bc-rate"><span>Rata ${r.n}</span><input type="date" data-rd="${i}" value="${r.due || ""}"><input type="text" inputmode="decimal" data-ra="${i}" value="${money(r.amount)}"></div>`).join("")}</div>` : ""}
-    ${b.parts ? `<div class="bl-parts">${Object.entries(b.parts).map(([k, v]) => `<span>${k.replace("_", " ")} <b>${eur(v)}</b></span>`).join("")}</div>` : ""}`,
+    ${b.parts ? `<div class="bl-parts">${Object.entries(b.parts).map(([k, v]) => `<span>${k.replace("_", " ")} <b>${eur(v)}</b></span>`).join("")}</div>` : ""}
+    ${b.ocr ? `<details class="rc-paste" style="margin-top:12px"><summary>Testo letto dalla foto</summary><p class="hint">Solo qui, non viene salvato. Se i numeri sopra sono vuoti, guarda se qui il testo è leggibile.</p>
+      <pre class="bl-ocr">${esc(b.ocr)}</pre></details>` : ""}`,
     () => {
       const n = v => { const x = Number(String(v).replace(/\./g, "").replace(",", ".")); return x > 0 ? Math.round(x * 100) / 100 : null; };
       const typ = ($("#bc-t .on", sheet) || {}).dataset?.t || b.type;
@@ -1499,7 +1501,7 @@ function openBillCheck(b, kind) {
       if (!b.total) throw new Error("Scrivi il totale della bolletta");
       if (b.rate) b.rate.forEach((r, i) => { r.due = $(`[data-rd="${i}"]`, sheet).value || r.due; r.amount = n($(`[data-ra="${i}"]`, sheet).value) || r.amount; });
       b.month = (b.to || b.issued || b.due || todayIso()).slice(0, 7);
-      for (const k of Object.keys(b)) if (b[k] == null || b[k] === "") delete b[k];
+      delete b.ocr; for (const k of Object.keys(b)) if (b[k] == null || b[k] === "") delete b[k];
       if (!b.canone) b.canone = [];
       const r = saveBill(b); S.billKind = typ;
       setTimeout(() => openBills(typ), 50);
