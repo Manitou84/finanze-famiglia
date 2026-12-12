@@ -220,7 +220,17 @@ let DEFAULT_RULES = [];
 fetch("regole_predefinite.json").then(r => r.json()).then(j => {
   DEFAULT_RULES = []; for (const kind of ["spesa", "entrata"]) for (const [name, words] of Object.entries(j[kind] || {})) DEFAULT_RULES.push({ kind, name, words });
 }).catch(() => { });
-const cats = () => Object.values(DB.t.categories).sort((a, b) => (a.sort_order - b.sort_order) || a.name.localeCompare(b.name));
+// categorie ovunque dalla più usata: movimenti degli ultimi 12 mesi (il padre conta anche i figli), come sul Mac
+let _catUse = { key: "", n: {} };
+function catUses() {
+  const tx = DB.t.transactions || {}, key = Object.keys(tx).length + "|" + todayIso();
+  if (_catUse.key === key) return _catUse.n;
+  const from = addDays(todayIso(), -365), n = {};
+  for (const t of Object.values(tx)) if (!t.deleted_at && t.category_id && t.occurred_on >= from) n[t.category_id] = (n[t.category_id] || 0) + 1;
+  const all = { ...n }; for (const c of Object.values(DB.t.categories || {})) if (c.parent_id && n[c.id]) all[c.parent_id] = (all[c.parent_id] || 0) + n[c.id];
+  _catUse = { key, n: all }; return all;
+}
+const cats = () => { const u = catUses(); return Object.values(DB.t.categories).sort((a, b) => ((u[b.id] || 0) - (u[a.id] || 0)) || (a.sort_order - b.sort_order) || a.name.localeCompare(b.name)); };
 const catById = id => DB.t.categories[id];
 /* spese PayPal / Satispay / Amazon da abbinare: appunti che il Mac collega al movimento della banca all'import */
 const PENDING_SERVICES = { paypal: "PayPal", satispay: "Satispay", amazon: "Amazon" };
