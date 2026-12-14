@@ -180,6 +180,7 @@ async function pull(t, tk) {
     const list = await req("GET", "/rest/v1/" + t, { token: tk, params });
     if (!list.length) break;
     for (const r of list) {
+      if (t === "app_settings" && String(r.key || "").startsWith("arch_inbox:")) continue;   // buste in viaggio verso il Mac: mai sul telefono
       const k = keyOf(t, r); const mine = DB.outbox[t + "|" + k];
       if (mine && new Date(mine.updated_at) >= new Date(r.updated_at)) continue;   // la mia modifica è più recente
       const { synced_at, ...row } = r;
@@ -1242,6 +1243,16 @@ function kmRows() {
 const round1 = n => Math.round(n * 10) / 10;
 /* I km sono di una sola persona: si vedono solo sul suo account (km_settings.owner = id utente).
    Finché non è segnato, li vede chi ha già inserito dei km (o tutti, se non ce ne sono ancora). */
+/* lavoro attuale da Impostazioni › Lavoro del Mac (app_settings «jobs»): decide cosa mostra Work. null = come sempre */
+function jobNow() {
+  let js; try { js = JSON.parse((DB.t.app_settings[DB.hh + "|jobs"] || {}).value || "null"); } catch (e) { js = null; }
+  if (!Array.isArray(js)) return null;
+  const t = todayIso(); let best = null;
+  js.forEach(j => { const d = j.dates || {}; if (d.start && d.start <= t && (!d.last_day || d.last_day >= t) && (!best || d.start > best.dates.start)) best = j; });
+  return best || { expenses: "nessuna", ns: "no", km_log: false, car: "nessuna" };
+}
+const jobKm = () => { const j = jobNow(); return !j || !!j.km_log; };
+const jobNs = () => { const j = jobNow(); return !j || j.ns !== "no"; };
 function kmMine() {
   const s = kmSettings(); if (s.owner) return s.owner === uid();
   const me = DB.members[uid()] || DB.email, rs = rows("work_km");
@@ -1778,3 +1789,53 @@ async function pollenRefresh() {
   } catch (e) { }
 }
 function pollenHigh() { const t = todayIso(); return Object.entries(pollenData().days || {}).filter(([d, v]) => d >= t && v >= 30).sort().map(([d, v]) => ({ day: d, v, level: polLevel(v) })); }
+
+/* ==========================================================================
+   Archivio di lavoro: l'iPhone CHIUDE il PDF con la chiave pubblica del Mac e lo consegna; non può più riaprirlo.
+   Formato (uguale a fastcrypt.py del Mac): "FFA1" | len | chiave RSA-OAEP | iv | AES-256-CTR | HMAC-SHA256
+   Il file va direttamente su Supabase (app_settings «arch_inbox:<id>»), mai nella memoria del telefono.
+   ========================================================================== */
+function archPub() { try { const v = JSON.parse((DB.t.app_settings[DB.hh + "|arch_pub"] || {}).value || "null"); return v && v.n ? v : null; } catch (e) { return null; } }
+function archAck() { try { return JSON.parse((DB.t.app_settings[DB.hh + "|arch_ack"] || {}).value || "[]"); } catch (e) { return []; } }
+function archPending() {
+  let p; try { p = JSON.parse(localStorage.getItem("ff-arch-pend") || "[]"); } catch (e) { p = []; }
+  const ack = new Set(archAck()), left = p.filter(x => !ack.has(x.id));
+  if (left.length !== p.length) try { localStorage.setItem("ff-arch-pend", JSON.stringify(left)); } catch (e) { }
+  return left;
+}
+async function archSeal(bytes) {
+  const C = crypto.subtle, enc = new TextEncoder(), MAGIC = enc.encode("FFA1");
+  const master = crypto.getRandomValues(new Uint8Array(32));
+  const hk = await C.importKey("raw", master, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const ek = new Uint8Array(await C.sign("HMAC", hk, enc.encode("enc"))), mk = new Uint8Array(await C.sign("HMAC", hk, enc.encode("mac")));
+  const iv = new Uint8Array(16); iv.set(crypto.getRandomValues(new Uint8Array(8)));   // ultimi 8 byte a zero
+  const aes = await C.importKey("raw", ek, "AES-CTR", false, ["encrypt"]);
+  const ct = new Uint8Array(await C.encrypt({ name: "AES-CTR", counter: iv, length: 64 }, aes, bytes));
+  const macKey = await C.importKey("raw", mk, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signed = new Uint8Array(4 + 16 + ct.length); signed.set(MAGIC); signed.set(iv, 4); signed.set(ct, 20);
+  const tag = new Uint8Array(await C.sign("HMAC", macKey, signed));
+  const pj = archPub();
+  const pub = await C.importKey("jwk", { kty: "RSA", n: pj.n, e: pj.e, alg: "RSA-OAEP-256", ext: true }, { name: "RSA-OAEP", hash: "SHA-256" }, false, ["encrypt"]);
+  const wk = new Uint8Array(await C.encrypt({ name: "RSA-OAEP" }, pub, master));
+  master.fill(0); ek.fill(0); mk.fill(0);
+  const out = new Uint8Array(4 + 2 + wk.length + 16 + ct.length + 32);
+  let o = 0; out.set(MAGIC, o); o += 4; out[o++] = wk.length >> 8; out[o++] = wk.length & 255; out.set(wk, o); o += wk.length;
+  out.set(iv, o); o += 16; out.set(ct, o); o += ct.length; out.set(tag, o);
+  return out;
+}
+function b64OfBytes(u8) { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+async function archSend(file, meta) {
+  const buf = new Uint8Array(await file.arrayBuffer());
+  if (String.fromCharCode(...buf.subarray(0, 4)) !== "%PDF") throw new Error("Il file non è un PDF");
+  if (buf.length > 15 * 1048576) throw new Error("File troppo grande (massimo 15 MB)");
+  const blob = await archSeal(buf); buf.fill(0);
+  const sha = [...new Uint8Array(await crypto.subtle.digest("SHA-256", blob))].map(b => b.toString(16).padStart(2, "0")).join("");
+  const id = crypto.randomUUID(), at = nowIso();
+  const value = JSON.stringify(Object.assign({ v: 1, id, at, sha, data: b64OfBytes(blob) }, meta));
+  const tk = await token();
+  await req("POST", "/rest/v1/app_settings?on_conflict=household_id,key", { token: tk, prefer: "resolution=merge-duplicates,return=minimal",
+    body: [{ household_id: DB.hh, key: "arch_inbox:" + id, value, version: 1, updated_at: at, updated_by: DB.members[uid()] || DB.email || "iPhone" }] });
+  const p = archPending(); p.push({ id, at, kind: meta.kind, month: meta.month || null, title: meta.title || meta.doctype || null });
+  try { localStorage.setItem("ff-arch-pend", JSON.stringify(p)); } catch (e) { }
+  return id;
+}

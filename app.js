@@ -104,7 +104,7 @@ function renderLogin(mode, msg) {
 function openMore() {
   const old = document.querySelector(".more-pop"); if (old) { closeMore(); return; }
   const tiles = [];
-  if (canEdit() && kmMine()) { const st = kmQuickState(); tiles.push(["work", ICON.car, "Work", st.text, st.todo]); }
+  if (canEdit() && kmMine() && (jobKm() || jobNs())) { const st = jobKm() ? kmQuickState() : { text: "", todo: false }; tiles.push(["work", ICON.car, "Work", st.text, st.todo]); }
   if (canEdit() && kmMine()) tiles.push(["bill", ICON.bill, "Fattura"]);
   else if (canEdit()) tiles.push(["scan", ICON.receipt, "Scontrino"]);
   tiles.push(["fam", ICON.fam, "Famiglia"]);
@@ -270,6 +270,7 @@ function viewHome() {
         <svg viewBox="0 0 24 24" aria-hidden="true">${hideSaldo() ? '<path d="M3 3l18 18"/><path d="M10.6 5.1A9.8 9.8 0 0 1 12 5c5.5 0 9 5.5 9 7 0 .7-.8 2.2-2.2 3.6M6.6 6.6C4.4 8 3 10.6 3 12c0 1.5 3.5 7 9 7 1.8 0 3.4-.6 4.7-1.4"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>' : '<path d="M3 12c0-1.5 3.5-7 9-7s9 5.5 9 7-3.5 7-9 7-9-5.5-9-7z"/><circle cx="12" cy="12" r="3"/>'}</svg></button></div>
       <div class="big num">${hideSaldo() ? "•••••• €" : eur(tot)}</div>
       <div class="duo2"><div><span>Entrate</span><b class="num pin">${hideSaldo() ? "•••• €" : "+" + eur(d.income)}</b></div><div><span>Uscite</span><b class="num pout">${hideSaldo() ? "•••• €" : "−" + eur(d.expense)}</b></div></div>
+      ${wealthLine()}${weekLine()}
     </section>
 
     ${isNow && medsOwner() ? pollenHigh().slice(0, 1).map(p => `<div class="card alert ${p.level === "molto alto" ? "late" : "wait"}" id="pol-al"><b>Graminacee ${p.level === "molto alto" ? "molto alte" : "alte"} ${p.day === todayIso() ? "oggi" : p.day === addDays(todayIso(), 1) ? "domani" : dayLabel(p.day)}</b> ${Math.round(p.v)} granuli/m³${pollenHigh().length > 1 ? " e nei giorni dopo" : ""}: tieni a portata la terapia ›</div>`).join("") : ""}
@@ -467,7 +468,7 @@ function openKmHub() {
   const todayE = rs.find(r => r.day === t && r.kind === "giorno"), sun = lastSunday();
   const weE = rs.find(r => r.day === sun && r.kind === "weekend");
   const wk = kmWeek(mondayOf(t)), miss = wk.days.filter(x => x.missing && x.day < t);
-  const work = dow >= 1 && dow <= 5, ed = canEdit();
+  const work = dow >= 1 && dow <= 5, ed = canEdit(), km = jobKm();
   const todayTxt = todayE && kmAbsence(todayE) ? kmAbsence(todayE) : todayE && !kmEmpty(todayE) ? `${fmtKm(todayE.day_km)} km segnati` : work ? "da segnare" : "giorno libero";
   const weFirst = (dow === 0 || dow === 1) && !weE && rs.length;
   const todayMissing = work && (!todayE || (kmEmpty(todayE) && !kmAbsence(todayE)));
@@ -483,16 +484,17 @@ function openKmHub() {
   const si = p => `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
   sheet.innerHTML = `<div class="wk-grab" aria-hidden="true"></div>
     <div class="wk-top"><h2>Work</h2><button class="wk-x" id="kh-x" aria-label="Chiudi">✕</button></div>
-    <div class="wk-line"><span title="Oggi">${si(ICON.car)}<b>${esc(todayTxt)}</b></span><span title="Questa settimana">${si(ICON.list)}<b class="num">${fmtKm(wk.km)} km</b></span>
+    ${km ? "" : `<p class="muted" style="margin:0 0 10px">Il lavoro attuale non prevede il registro km.</p>`}<div class="wk-line" ${km ? "" : `style="display:none"`}><span title="Oggi">${si(ICON.car)}<b>${esc(todayTxt)}</b></span><span title="Questa settimana">${si(ICON.list)}<b class="num">${fmtKm(wk.km)} km</b></span>
       <span title="Giorni da completare" class="${miss.length ? "out" : ""}">${si('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')}<b>${miss.length ? miss.length + (miss.length === 1 ? " giorno" : " giorni") : "nulla"}</b></span></div>
     <div class="wk-keys">
-      ${ed ? key("kh-today", ICON.car, "Km oggi", "hl") : ""}
-      ${ed ? key("kh-we", ICON.cal, "Weekend") : ""}
-      ${key("kh-week", ICON.list, "Settimana")}
-      ${ed ? key("kh-crm", ICON.crm, "CRM") : ""}
-      ${ed ? key("kh-fuel", ICON.fuel, "Carburante") : ""}
-      ${ed ? key("kh-off", ICON.off, "Ferie") : ""}
-      ${key("kh-xls", ICON.xls, "Nota spese")}
+      ${ed && km ? key("kh-today", ICON.car, "Km oggi", "hl") : ""}
+      ${ed && km ? key("kh-we", ICON.cal, "Weekend") : ""}
+      ${km ? key("kh-week", ICON.list, "Settimana") : ""}
+      ${ed && km ? key("kh-crm", ICON.crm, "CRM") : ""}
+      ${ed && km ? key("kh-fuel", ICON.fuel, "Carburante") : ""}
+      ${ed && km ? key("kh-off", ICON.off, "Ferie") : ""}
+      ${jobNs() ? key("kh-xls", ICON.xls, "Nota spese") : ""}
+      ${ed && jobNow() ? key("kh-busta", '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>', "Busta paga") : ""}
     </div>`;
   document.body.appendChild(sheet); document.body.style.overflow = "hidden";
   if (reuse) sheet.classList.add("on", "back");    // tornando da una schermata: il menu torna piccolo, senza nuova entrata
@@ -509,14 +511,15 @@ function openKmHub() {
     if (WORK_STYLE === "bottom" ? y0 != null && t.clientY - y0 > 80 : x0 != null && t.clientX - x0 > 70) closeAll(); x0 = y0 = null; }, { passive: true });
   if ($("#kh-today", sheet)) $("#kh-today", sheet).onclick = go(() => openKm("giorno"));
   if ($("#kh-we", sheet)) $("#kh-we", sheet).onclick = go(() => openKm("weekend"));
-  $("#kh-week", sheet).onclick = go(() => openKmWeek(mondayOf(t)));
+  if ($("#kh-week", sheet)) $("#kh-week", sheet).onclick = go(() => openKmWeek(mondayOf(t)));
   if ($("#kh-fuel", sheet)) $("#kh-fuel", sheet).onclick = go(() => openFuel(null, back));
   if ($("#kh-crm", sheet)) $("#kh-crm", sheet).onclick = go(() => pickGiroCrm(back));
   if ($("#kh-off", sheet)) $("#kh-off", sheet).onclick = go(() => openAbsence(t, null, back));
-  $("#kh-xls", sheet).onclick = go(() => openNotaSpese());
+  if ($("#kh-xls", sheet)) $("#kh-xls", sheet).onclick = go(() => openNotaSpese());
+  if ($("#kh-busta", sheet)) $("#kh-busta", sheet).onclick = go(() => openArchUpload());
 }
 function homeKmCard() {
-  if (!kmMine() || (!rows("work_km").length && !canEdit())) return "";
+  if (!kmMine() || !jobKm() || (!rows("work_km").length && !canEdit())) return "";
   const t = todayIso(), dow = new Date(t + "T12:00:00").getDay(), rs = kmRows();
   const todayE = rs.find(r => r.day === t && r.kind === "giorno"), sun = lastSunday();
   const weNeeded = (dow === 0 || dow === 1) && !rs.some(r => r.day === sun && r.kind === "weekend") && rs.length;
@@ -620,7 +623,12 @@ function openAllergyItem(x) {
 /* prima di aprire: password da creare o da inserire (una volta per telefono) */
 async function medsGate(next) {
   const st = await medsStatus();
-  if (st.unlocked) return next();
+  if (st.unlocked) {
+    // controllo in più: Face ID ogni volta (resta valido 5 minuti); la password resta come riserva
+    if (!lockCfg().enabled || Date.now() - (S.bioAt || 0) < 300000) return next();
+    try { await verifyLock(); S.bioAt = Date.now(); return next(); }
+    catch (e) { return medsPwCheck(next); }
+  }
   const { sheet } = openSheet(st.setup ? "Pastiglie" : "Proteggi le pastiglie", st.setup ? `
       <p class="hint">Scrivi la password delle pastiglie. Su questo telefono te la chiedo una volta sola.</p>
       <label class="f"><span>Password</span><input type="password" id="mp-1" autocomplete="current-password"></label>` : `
@@ -634,6 +642,12 @@ async function medsGate(next) {
       else { if (a !== $("#mp-2", sheet).value) throw new Error("Le due password non sono uguali"); await medsSetup(a); }
       setTimeout(next, 60); return st.setup ? "" : "Password creata";
     }, { saveLabel: st.setup ? "Apri" : "Crea password" });
+  setTimeout(() => $("#mp-1", sheet).focus(), 250);
+}
+function medsPwCheck(next) {
+  const { sheet } = openSheet("Pastiglie", `<p class="hint">Face ID non riuscito. Puoi entrare con la password delle pastiglie.</p>
+    <label class="f"><span>Password</span><input type="password" id="mp-1" autocomplete="current-password"></label>`,
+    async () => { await medsUnlock($("#mp-1", sheet).value); S.bioAt = Date.now(); setTimeout(next, 60); return ""; }, { saveLabel: "Apri" });
   setTimeout(() => $("#mp-1", sheet).focus(), 250);
 }
 async function openDose(x, back) {
@@ -1488,7 +1502,7 @@ function openBills(kind) {
   const maxU = Math.max(1, ...el.slice(0, 12).map(d => d.units || 0));
   const PARTS = { quota_fissa: "Quota fissa", acquedotto: "Acquedotto", fognatura: "Fognatura", depurazione: "Depurazione", oneri: "Oneri", tariffa: "Tariffa", tefa: "TEFA", varie: "Addebiti vari", iva: "IVA" };
   const { sheet } = openSheet("Bollette", `
-    ${dueBox(docs)}
+    ${houseBox()}${dueBox(docs)}
     <div class="seg" id="bl-kind" style="margin-bottom:12px">${types.map(([k, l]) => `<button type="button" data-k="${k}" class="${k === kind ? "on" : ""}">${l}</button>`).join("")}</div>
     ${canEdit() ? `<div class="bl-picks"><label class="rc-pick bl-pick ${water ? "water" : ""}"><input type="file" accept="image/*" id="bl-photo" hidden multiple>
       <svg viewBox="0 0 24 24" aria-hidden="true">${ICON.receipt}</svg><b>Foto</b><span>Della bolletta di carta (anche più pagine)</span></label>
@@ -2193,3 +2207,58 @@ setInterval(() => { if (document.visibilityState === "visible" && DB.session && 
 setInterval(() => { if (S.view === "spesa" && document.visibilityState === "visible" && DB.session && !$("#sheet") && navigator.onLine) sync().then(() => S.view === "spesa" && !$("#sheet") && render()); }, 15000);
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => { });
 start();
+
+/* ---------- Busta paga / documento di lavoro: si chiude per il Mac e si consegna (vedi archSend in dati.js) ---------- */
+function openArchUpload(kind = "busta") {
+  const j = jobNow(), pub = archPub(), pend = archPending();
+  const t = new Date(), def = t.getDate() >= 20 ? `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}` : (t.getMonth() ? `${t.getFullYear()}-${String(t.getMonth()).padStart(2, "0")}` : `${t.getFullYear() - 1}-12`);
+  const fmtAt = iso => { const d = new Date(iso); return `${d.getDate()}/${d.getMonth() + 1} alle ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+  const { sheet } = openSheet(kind === "busta" ? "Busta paga" : "Documento di lavoro", !pub ? `
+    <p class="hint">Prima va preparato l'archivio sul Mac: apri il programma, vai in Impostazioni › Lavoro › ${esc(j && j.name || "il tuo lavoro")} › Stipendi e buste e inserisci la password delle Pastiglie. Poi da qui potrai caricare.</p>` : `
+    <div class="seg" style="margin-bottom:12px"><button type="button" data-ak="busta" class="${kind === "busta" ? "on" : ""}">Busta paga</button><button type="button" data-ak="doc" class="${kind === "doc" ? "on" : ""}">Documento</button></div>
+    <p class="hint">Scegli il PDF (da Mail o da File). L'iPhone lo chiude subito con la chiave del Mac: da qui non si può più riaprire, lo legge solo il Mac. Il file originale resta dov'era.</p>
+    ${kind === "busta" ? `<label class="f"><span>Mese della busta</span><input type="month" id="au-m" value="${def}"></label>`
+      : `<label class="f"><span>Tipo</span><select id="au-t">${["Contratto", "Proposta", "Lettera", "Certificazione Unica", "Comunicazione", "Altro"].map(d => `<option>${d}</option>`).join("")}</select></label>
+         <label class="f"><span>Titolo</span><input type="text" id="au-ti" placeholder="es. Contratto di assunzione"></label>
+         <label class="f"><span>Data del documento</span><input type="date" id="au-d"></label>`}
+    <div class="card" style="margin:6px 0 12px"><b>${esc(j && j.name || "")}</b><div class="muted" style="font-size:13px">Va nell'archivio del lavoro attuale</div></div>
+    <input type="file" id="au-f" accept="application/pdf,.pdf" hidden>
+    <button class="btn primary wide" id="au-go">Scegli il PDF ${kind === "busta" ? "della busta" : ""}</button>
+    ${pend.length ? `<div class="shop-dep" style="margin-top:16px">In attesa del Mac</div>${pend.map(x => `<div class="card" style="margin:0 0 8px;display:flex;align-items:center;gap:10px"><span style="font-size:20px">🔒</span>
+      <span><b>${x.kind === "doc" ? esc(x.title || "Documento") : "Busta " + (x.month ? MESI[+x.month.slice(5) - 1] + " " + x.month.slice(0, 4) : "")}</b><br>
+      <span class="muted" style="font-size:13px">caricata il ${fmtAt(x.at)} · criptata · il Mac la scarica e la toglie dalla rete alla prossima apertura</span></span></div>`).join("")}` : ""}`);
+  $$("[data-ak]", sheet).forEach(b => b.onclick = () => { sheet.remove(); openArchUpload(b.dataset.ak); });
+  if (!pub) return;
+  $("#au-go", sheet).onclick = () => $("#au-f", sheet).click();
+  $("#au-f", sheet).onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    const btn = $("#au-go", sheet); btn.disabled = true; btn.textContent = "Cripto e invio…";
+    const meta = kind === "busta" ? { kind, job_id: j.id, month: $("#au-m", sheet).value } : { kind, job_id: j.id, doctype: $("#au-t", sheet).value, title: $("#au-ti", sheet).value.trim(), doc_date: $("#au-d", sheet).value };
+    try { await archSend(f, meta); e.target.value = ""; toast("Inviata al Mac, criptata"); sheet.remove(); openArchUpload(kind); }
+    catch (err) { btn.disabled = false; btn.textContent = "Scegli il PDF"; $("#se", sheet).textContent = err instanceof Offline ? "Serve la connessione: riprova quando sei online" : (err.message || "Invio non riuscito"); }
+  };
+}
+
+/* ---------- riepiloghi in sola lettura che arrivano dal Mac (api_soldi.py) ---------- */
+function houseBox() {
+  const h = jsonSetting("house_summary"); if (!h || !h.avg) return "";
+  const e = v => eur(Math.round(v)).replace(",00", "");
+  return `<div class="card hs-card"><div class="hs-h">Casa, tutto compreso · ${h.year}</div>
+    <div class="hs-row"><div><b class="num">${e(h.avg)}</b><span>al mese</span></div><div><b class="num">${e(h.per_person)}</b><span>a persona (${h.people})</span></div>
+      <div><b class="num">${h.diff_pct == null ? "—" : (h.diff_pct > 0 ? "+" : "") + h.diff_pct + "%"}</b><span>sull'anno prima</span></div></div></div>`;
+}
+function wealthLine() {
+  const w = jsonSetting("wealth_summary"); if (!w || w.net == null) return "";
+  const sg = v => (v > 0 ? "+" : v < 0 ? "−" : "") + eur(Math.abs(Math.round(v))).replace(",00", "");
+  return `<div class="wl-line"><span>Patrimonio</span><b class="num">${hideSaldo() ? "•••• €" : sg(w.net)}</b><em>${hideSaldo() ? "" : sg(w.delta) + " in 12 mesi"}</em></div>`;
+}
+
+function weekLine() {
+  const w = jsonSetting("week_summary"); if (!w || !w.to) return "";
+  if ((new Date() - new Date(w.to + "T23:59:00")) / 864e5 > 8) return "";   // solo la settimana appena chiusa
+  const MS = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
+  const a = new Date(w.from + "T12:00:00"), b = new Date(w.to + "T12:00:00");
+  const lab = `${a.getDate()}${a.getMonth() !== b.getMonth() ? " " + MS[a.getMonth()] : ""}–${b.getDate()} ${MS[b.getMonth()]}`;
+  const vs = w.pct == null ? "" : Math.abs(w.pct) <= 10 ? "in linea con la media" : w.pct > 0 ? `${w.pct}% sopra la media` : `${-w.pct}% sotto la media`;
+  return `<div class="wl-line wk-line"><span>Settimana ${lab}</span><b class="num">${hideSaldo() ? "•••• €" : eur(Math.round(w.total)).replace(",00", "")}</b><em>${esc(vs)}${w.up && w.up.pct ? ` · ${esc(w.up.name)} +${w.up.pct}%` : ""}</em></div>`;
+}
