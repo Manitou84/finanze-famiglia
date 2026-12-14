@@ -1357,7 +1357,7 @@ function viewSpesa() {
     ${soon.length ? `<div class="card"><h2>In arrivo</h2>${soon.map(({ p, left }) => `<div class="row"><span class="n">${esc(p.name)}<br>
       <span class="muted" style="font-size:12px">ogni ${st[p.id].interval} gg · ${left <= 0 ? "dovrebbe essere finito" : left === 1 ? "domani" : "tra " + left + " giorni"}</span></span>
       ${canEdit() ? `<button class="btn" data-now="${p.id}" style="padding:6px 14px">+</button>` : ""}</div>`).join("")}</div>` : ""}
-    <div class="shop-more">${canEdit() ? `<button class="scan sh-rc" id="sh-rc"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.receipt}</svg>Leggi uno scontrino: aggiorna i prezzi</button>` : ""}<button class="scan" id="sh-hist">Storico spesa</button><button class="scan" id="sh-cmp">Confronto prezzi ${SHOP_STORES.join(" / ")}</button></div>`;
+    <div class="shop-more"><button class="scan" id="sh-hist">Storico spesa</button><button class="scan" id="sh-cmp">Confronto prezzi ${SHOP_STORES.join(" / ")}</button></div>`;
   if ($("#sh-wake")) $("#sh-wake").onchange = e => { try { localStorage.setItem("finanze-wake", e.target.checked ? "1" : "0"); } catch (x) { } keepAwake(); };
   if ($("#sa")) $("#sa").onsubmit = async e => {
     e.preventDefault(); const v = $("#sa-n").value; if (!v.trim()) return;
@@ -1376,7 +1376,6 @@ function viewSpesa() {
     toast(`Spesa chiusa: ${n} ${n === 1 ? "prodotto" : "prodotti"} nello storico`);
   };
   $("#sh-hist").onclick = openShopHistory;
-  if ($("#sh-rc")) $("#sh-rc").onclick = () => openReceipt();
   $("#sh-cmp").onclick = openShopCompare;
 }
 
